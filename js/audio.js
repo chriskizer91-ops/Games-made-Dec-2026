@@ -87,7 +87,7 @@ A.set = on => {
   if (!ctx) return;
   if (on) ctx.resume();
   master.gain.cancelScheduledValues(ctx.currentTime);
-  master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, on ? 0.9 : 0.15);
+  master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, on ? 0.9 : 0.15);
 };
 /* Stop using the battery while the page is hidden. */
 A.sleep = asleep => { if (ctx && A.on) asleep ? ctx.suspend() : ctx.resume(); };
@@ -106,8 +106,10 @@ A.tick = (Z, time) => {
     p.f = f;
     p.g.gain.setTargetAtTime(bell * wob * m.pad * [1, 0.7, 0.42, 0.34][p.v], now, 0.12);
   }
-  sub.frequency.setTargetAtTime(BASE * Math.pow(2, 0.35 + SFS.math.mod(s, 12) / 12), now, 0.3);
-  subGain.gain.setTargetAtTime(m.sub * 0.16, now, 0.4);
+  // The rumble has only one octave to live in. It wraps round halfway between scenes, and ducks as it does.
+  const low = SFS.math.mod(s + 2, 12), duck = SFS.math.smooth(0, 1, low) * SFS.math.smooth(12, 11, low);
+  sub.frequency.setTargetAtTime(BASE * Math.pow(2, (low + 10) / 12), now, 0.05);
+  subGain.gain.setTargetAtTime(m.sub * 0.16 * duck, now, 0.1);
   airFilter.frequency.setTargetAtTime(m.tone * (1 + 0.35 * Math.sin(time * 0.31) + 0.2 * Math.sin(time * 0.83)), now, 0.4);
   airGain.gain.setTargetAtTime(m.air * 0.13 * (0.75 + 0.25 * Math.sin(time * 0.47)), now, 0.5);
   if (now > bellAt) { if (bellAt && Math.random() < m.bells * 2.2) A.play('chime', { v: 0.2 + Math.random() * 0.25, x: Math.random() * 1.6 - 0.8, pitch: Math.random() }); bellAt = now + 0.9 + Math.random() * 1.6; }
