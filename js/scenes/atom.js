@@ -792,7 +792,9 @@ SFS.scene({
     if (s.n === 1) return 'Level 1, as calm as it gets';
     if (s.name === '2s') return 'Level 2, with no quick way down';
     const size = (3 * s.n * s.n - s.l * (s.l + 1)) * BOHR;
-    return `Electron in level ${s.n}, about ${Math.round(size)} ångströms across`;
+    return `Level ${s.n}, about ${(size / 10).toFixed(1)} millionths of a mm wide`;
   },
+  /* How many metres the whole picture spans at zoom 1. */
+  wide() { const { w, h } = SFS.engine; return 2 * this.frame * roomOf(w / h) * (w / h) * BOHR * 1e-10; },
 });
 })();

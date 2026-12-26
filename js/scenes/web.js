@@ -702,7 +702,7 @@ SFS.scene({
   orbit: { yaw: 0.5, pitch: 0.32, minPitch: -1.3, maxPitch: 1.3, drift: 0.022 },
 
   controls: [
-    { type: 'slider', id: 'gravity', label: 'Strength of gravity', min: 0, max: 2, step: 0.01, value: 1, format: v => v < 0.005 ? 'off' : v.toFixed(2) + ' x ours', on(v) { SFS.byId.web.gravity = v; } },
+    { type: 'slider', id: 'gravity', label: 'Strength of gravity', min: 0, max: 2, step: 0.01, value: 1, format: v => v < 0.005 ? 'off' : v.toFixed(2) + ' × ours', on(v) { SFS.byId.web.gravity = v; } },
     { type: 'button', id: 'again', label: 'Start again', on() { SFS.byId.web.restart(); } },
   ],
 

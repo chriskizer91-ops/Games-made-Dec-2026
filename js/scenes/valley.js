@@ -670,13 +670,15 @@ out vec2 vQ; flat out vec4 vF; flat out vec4 vS; flat out vec3 vC;
 void main(){
   int id = gl_InstanceID, k = flock(id); ivec2 c = ivec2(id % ${FLAKES[0]}, id / ${FLAKES[0]}); vec4 P = texelFetch(uPos, c, 0), V = texelFetch(uVel, c, 0); vec3 box, p = flakeAt(id, P.xyz, box);
   vec3 rel = p - uEye; float d = dot(rel, uFwd), macro = uLens.z, stir = max(dot(rel, uPoke.xyz), .2); stir = length(rel - uPoke.xyz * stir) / (.05 + stir * .34); stir = min(uPoke.w * 1.2, 1.) * exp(-stir * stir);
-  float size = k == 3 ? .050 : k == 4 ? .0085 : k == 0 ? .0065 : k == 1 ? .015 : .11; size *= (.7 + .6 * fract(P.w * 13.7)) * (k < 3 ? .9 + 1.1 * uHeavy : 1.) * (k == 4 ? 1. + stir : 1.) * (k == 0 ? 1. + 1.6 * macro : 1.);
+  float size = k == 3 ? .050 : k == 4 ? .0085 : k == 0 ? .0085 : k == 1 ? .030 : .16; size *= (.7 + .6 * fract(P.w * 13.7)) * (k < 3 ? .9 + 1.1 * uHeavy : 1.) * (k == 4 ? 1. + stir : 1.) * (k == 0 ? 1. + 1.6 * macro : 1.);
   gl_Position = vec4(2., 2., 2., 1.); vF = vS = vec4(0.); vQ = vec2(0.); vC = vec3(0.); if (d < .25) return;
   vec4 a = uVP * vec4(p, 1.), b = uVP * vec4(p - V.xyz / 90. * (1. - .85 * macro), 1.); vec2 s = a.xy / a.w, px = (s - b.xy / b.w) * uRes * .5; if (max(abs(s.x), abs(s.y)) > 1.3) return;
   vec4 g = textureLod(uDist, s * .5 + .5, 0.); float wall = g.a > .5 ? g.r / g.a : 1e5; if (wall < d) return;
   float scale = uRes.y * .5 / uTan, r = size * scale / d, blur = k == 2 ? 0. : uRes.y * uLens.x * abs(1. / d - 1. / uLens.y) * (k == 3 ? .22 : 1.); blur = min(blur, uRes.y * .055);
   float R = max(sqrt(r * r + blur * blur), .8), run = k == 3 ? 0. : min(length(px) * .5, R * 5.) * smoothstep(.0100, .0035, R / uRes.y), light = pow(r * r / (R * R), k == 2 ? 1. : .62) * R / (R + run);
   light *= smoothstep(.25, .8, d) * smoothstep(.5, .36, abs(fract(k == 2 ? P.x : 0.) - .5) * step(1.5, float(k)) * step(float(k), 2.5)) * uFade * (k < 2 || k == 4 ? smoothstep(box.x * .5, box.x * .3, length(p - uEye)) : 1.);
+  light = min(light * (k == 1 ? 3. : k == 0 ? 1.7 : k == 2 ? 2.4 : 1.), 1.);
+  if (k == 0) light *= mix(smoothstep(.8, 2.4, d), 1., macro);                             // no saucers right in front of the lens
   if (k == 4) light *= step(fract(P.w * 31.7), .12 + macro + stir * 1.5) * (1. + 2. * stir);
   vec2 t = length(px) > .01 ? normalize(px) : vec2(1., 0.), q = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.) * vec2(R + run, R) * 1.06;
   float high = max(p.y - texture(uLand, p.xz / LAND + .5).r, 0.); vec3 home = uHome - p;
@@ -871,10 +873,10 @@ SFS.scene({
   id: 'valley', order: 5, span: 30, exposure: 1.15, bloom: .10, vignette: .9,
   orbit: { yaw: 0, pitch: .085, minPitch: -.12, maxPitch: .8, drift: 0 },
   controls: [
-    { type: 'slider', id: 'snowfall', label: 'How hard it snows', min: 0, max: 1, step: .01, value: .45, on(v) { SFS.byId.valley.snowfall = v; } },
+    { type: 'slider', id: 'snowfall', label: 'How hard it snows', min: 0, max: 1, step: .01, value: .65, on(v) { SFS.byId.valley.snowfall = v; } },
     { type: 'slider', id: 'wind', label: 'Wind', min: 0, max: 1, step: .01, value: .35, on(v) { SFS.byId.valley.wind = v; } },
   ],
-  snowfall: .45, wind: .35, snowing: .45, blowing: .35, open: 0, opened: -1, clock: 0, sway: 0, drift: [0, 0], depth: .06, due: 9, front: 0,
+  snowfall: .65, wind: .35, snowing: .65, blowing: .35, open: 0, opened: -1, clock: 0, sway: 0, drift: [0, 0], depth: .06, due: 9, front: 0,
   gusts: [], puffs: [], air: [1.5, -.4, 1.6], poke: [0, 0, -1, 0], trail: [0, 0, 0], snowClock: 0, askNext: 0, portraits: [],
 
   async init(G, engine) {
@@ -1139,7 +1141,9 @@ SFS.scene({
     const full = Object.assign({}, S, { uRes: [view.w, view.h] }), n = Math.round(FLAKES[0] * FLAKES[1] * [.3, .6, 1][q] * Math.min(1, this.snowing * 1.5));
     if (n > 0) G.drawIds(P.flake, view.target, Object.assign({}, full, { uPos: this.flakes.read.texs[0], uVel: this.flakes.read.texs[1], uDist: dist, uHome: this.home, uPoke: this.poke, uTrail: this.trail, uFlakes: T.uFlakes, uLens: [lerp(.034, .055, melt), lerp(60, cam.dist, smooth(.1, .4, z)), melt], uFade: smooth(620, 330, cam.eye[1]), uHeavy: this.snowing }), { mode: 'strip', count: 4, instances: n, state: { blend: 'premul' } });
     const show = smooth(.27, .42, z), t = this.clock;
-    if (show > 0) G.drawIds(P.crystal, view.target, Object.assign({}, full, { uFlake: T.uFlake, uBack: back, uAspect: view.aspect, uShow: show, uSize: .34 * Math.pow(30, z - .6) * Math.min(1, view.aspect * 1.25), uTurn: [t * .11, .7 + .3 * Math.sin(t * .05), .30 + .38 * Math.sin(t * .27), t * .9] }), { mode: 'strip', count: 4, state: { blend: 'premul' } });
+    const next = SFS.byId.snowflake;                          // hang the very crystal that comes next, if there is one
+    if (show > 0 && next && next.state === 'ready' && next.size > 0) next.guest(view, back, show);
+    else if (show > 0) G.drawIds(P.crystal, view.target, Object.assign({}, full, { uFlake: T.uFlake, uBack: back, uAspect: view.aspect, uShow: show, uSize: .34 * Math.pow(30, z - .6) * Math.min(1, view.aspect * 1.25), uTurn: [t * .11, .7 + .3 * Math.sin(t * .05), .30 + .38 * Math.sin(t * .27), t * .9] }), { mode: 'strip', count: 4, state: { blend: 'premul' } });
   },
 
   labels(view) {

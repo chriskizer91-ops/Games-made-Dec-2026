@@ -16,7 +16,11 @@ const store = {
 
 const sorry = text => { $('sorry').textContent = text; $('sorry').hidden = false; $('title').hidden = true; };
 if (!E.init(canvas)) { sorry('This piece draws everything on your graphics card, using WebGL 2, and this browser did not offer it. It should work in a current version of Chrome, Safari, Firefox or Edge.'); return; }
-E.onLost = () => sorry('The graphics card let go of the picture. Reload the page to start again.');
+E.onLost = () => {
+  sorry('The graphics card let go of the picture. If this button does nothing, reload the page.');
+  $('sorry').append(el('button', { className: 'solid', textContent: 'Start again', onclick: () => location.reload() }));
+  body.classList.add('lost'); setSound(false); if ($('flakes').open) $('flakes').close();
+};
 E.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------------------------------------------------------------- quality */
@@ -26,7 +30,7 @@ E.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
 E.q = E.G.software ? 0 : phone || (navigator.hardwareConcurrency || 4) <= 4 ? 1 : 2;
 const PIXELS = [0.7e6, 1.5e6, 2.6e6];
-const pace = { scale: E.G.software ? 0.6 : 1, sum: 0, n: 0, good: 0, lift: 6, rest: 0 };
+const pace = { scale: E.G.software ? 0.6 : 1, sum: 0, n: 0, good: 0, lift: 6, rest: 0, was: null, held: false, sure: 0, climbs: 0 };
 
 let box = { width: 1, height: 1 };                          // the picture's own size on the page
 function fit() {
@@ -35,20 +39,29 @@ function fit() {
   const k = Math.min(1, Math.sqrt(PIXELS[E.q] / (w * h * dpr * dpr))) * dpr * pace.scale;
   E.resize(w * k, h * k);
 }
+const best = E.q; let preparing = true;                      // never finer than the first guess
 function watchPace(ms) {
+  if (preparing) return;                                     // getting nine scenes ready makes any machine stutter
   if (pace.rest > 0) { pace.rest -= ms; return; }            // ignore the hiccup after a change
   if (ms > 400) return;
   pace.sum += ms; pace.n++;
   if (pace.sum < 900) return;
-  const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
-  if (avg > 23) {
-    pace.good = 0; pace.lift = Math.min(60, pace.lift * 2);  // be slower to try again
-    if (pace.scale > 0.62) pace.scale = Math.max(0.6, pace.scale * (avg > 40 ? 0.75 : 0.88));
-    else if (E.q > 0) { E.q--; pace.scale = 0.85; }
-    else if (pace.scale > 0.42) pace.scale *= 0.88; else return;
-    pace.rest = 700; fit();
-  } else if (avg < 17.6 && pace.scale < 1) {
-    if (++pace.good >= pace.lift) { pace.good = 0; pace.scale = Math.min(1, pace.scale * 1.1); pace.rest = 700; fit(); }
+  const avg = pace.sum / pace.n, was = pace.was, set = (q, scale) => { E.q = q; pace.scale = scale; pace.good = 0; pace.rest = 700; fit(); };
+  pace.sum = pace.n = 0; pace.sure--;
+  /* Exactly 30 a second is often the browser's doing (Low Power Mode, a frame nobody has touched yet) and not
+   * the graphics chip's. Try a quarter of the pixels once: if that is no faster, put them back and accept 30. */
+  if (was) { pace.was = null; pace.held = avg > 31; if (!pace.held) pace.sure = 90; set(E.q, pace.held ? was : Math.min(was, Math.max(0.5, was * 0.8))); return; }
+  if (avg < 28) pace.held = false;
+  else if (!pace.held && Math.abs(avg - 33.3) < 1.5 && pace.sure <= 0) { pace.was = pace.scale; set(E.q, pace.scale * 0.5); return; }
+  const beat = pace.held ? 33.3 : 16.7;
+  if (avg > beat * 1.38) {
+    pace.lift = Math.min(60, pace.lift * 2);                 // be slower to try again
+    if (pace.scale > 0.62) set(E.q, Math.max(0.6, pace.scale * (avg > beat * 2.4 ? 0.75 : 0.88)));
+    else if (E.q > 0) set(E.q - 1, 0.85);
+    else if (pace.scale > 0.42) set(0, pace.scale * 0.88);
+  } else if (avg < beat * 1.055 && (pace.scale < 1 || (E.q < best && pace.climbs < 2 * best)) && ++pace.good >= pace.lift) {
+    pace.lift = Math.max(6, pace.lift * 0.8);
+    if (pace.scale < 1) set(E.q, Math.min(1, pace.scale * 1.15)); else { pace.climbs++; set(E.q + 1, 0.7); }
   }
 }
 addEventListener('resize', fit); fit();
@@ -71,22 +84,28 @@ function goTo(i, auto) {
 }
 
 /* The guided journey: stay a while at each scene, then move on to the next. */
-function play(on) {
-  if (on) { mode = 'journey'; dwell = 0; cued = -1; const i = Math.round(Z); if (Math.abs(Z - i) > 0.02 && !trip) travel(i, 1.4); }
+function play(on, afresh) {
+  if (on) { endFinish(); mode = 'journey'; dwell = 0; const i = Math.round(Z); cued = afresh ? -1 : i; if (Math.abs(Z - i) > 0.02 && !trip) travel(i, 1.4); }
   else if (mode === 'journey') mode = 'free';
   $('play').textContent = mode === 'journey' ? 'Pause' : 'Carry on';
 }
-function stopTour() { if (mode === 'journey' || mode === 'rewind') { trip = null; goal = Z; body.classList.remove('rewinding'); mode = 'journey'; play(false); } }
+function stopTour() { endFinish(); if (mode === 'journey' || mode === 'rewind') { trip = null; goal = Z; body.classList.remove('rewinding'); mode = 'journey'; play(false); } }
 
 function begin(sound) {
   setSound(sound);
+  if (scene(FLAKE).stage) scene(FLAKE).stage.on = false;     // the flake may leave the title
   body.classList.remove('titling'); body.classList.add('rewinding');
   mode = 'rewind';
   // From the finished snowflake back out to the beginning of everything.
-  travel(0, E.calm ? 1.5 : 13, () => { body.classList.remove('rewinding'); play(true); });
+  travel(0, E.calm ? 1.5 : 13, () => { body.classList.remove('rewinding'); play(true, true); });
 }
 
 function move(dt) {
+  if (trip && E.calm) {                                      // less motion: fade out, cut, fade in
+    trip.t += dt / 0.4; fade = Math.min(fade, 1 - trip.t);
+    if (trip.t >= 1) { const f = trip.then; Z = goal = trip.to; trip = null; fade = 0; if (f) f(); }
+    return;
+  }
   if (trip) {
     trip.t += dt / trip.seconds;
     Z = M.lerp(trip.from, trip.to, trip.t >= 1 ? 1 : trip.seconds > 8 ? M.lerp(ease(trip.t), trip.t, 0.35) : ease(trip.t));
@@ -98,8 +117,8 @@ function move(dt) {
     if (cued !== i) { cued = i; dwell = 0; const s = scene(i); if (s.cue) s.cue(); }
     dwell += dt;
     // Lean in very slowly, so that the picture is never quite still.
-    if (!E.calm) { const lean = 0.13 * M.smooth(0, 1, dwell / st.stay); Z = i + lean; goal = Z; }
-    if (dwell > st.stay) {
+    if (!E.calm) { const lean = (st.lean ?? 0.13) * M.smooth(0, 1, dwell / st.stay); Z = i + lean; goal = Z; }
+    if (dwell > st.stay && !fingers.size) {
       const j = M.mod(i, N);
       if (j === 0 && lap > 0) { finish(); return; }
       if (j === N - 1) lap++;
@@ -140,6 +159,7 @@ canvas.addEventListener('pointermove', e => {
   if (!press) return;
   const p = at(e), dx = p.x - press.x, dy = p.y - press.y, s = press.s;
   if (!press.moved && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) < 7) return;
+  if (mode === 'journey') dwell = Math.min(dwell, S[M.mod(Math.round(Z), N)].stay - 9);
   press.moved = true; press.x = p.x; press.y = p.y;
   if (press.used) { s.pointer({ type: 'move', ...p, dx, dy }); return; }
   const o = s.orbit, ky = -1.9 * Math.min(p.aspect, 1.6) / 1.2, kp = -1.5, dt = Math.max(0.008, (e.timeStamp - press.last) / 1000); press.last = e.timeStamp;
@@ -170,17 +190,21 @@ addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   if (mode === 'title' || $('flakes').open || e.metaKey || e.ctrlKey || e.altKey) return;
   const inForm = e.target.closest && e.target.closest('input, .pad'), onButton = e.target.closest && e.target.closest('button');
-  if (inForm) return;
-  const step = d => { stopTour(); goTo(Math.round(trip ? trip.to : goal) + d); };
+  if (inForm && /^(Arrow|Page|Home|End)/.test(e.key)) return;
+  if (e.repeat && (trip || !/^(Arrow|Page)/.test(e.key))) return;      // a held arrow moves on one scene at a time
+  const step = d => { const to = Math.round(trip ? trip.to : goal) + d; stopTour(); travel(to, Math.min(9, 1.6 + Math.abs(to - Z) * 1.5)); };
   if (e.key === 'ArrowDown' || e.key === 'PageDown') step(1);
   else if (e.key === 'ArrowUp' || e.key === 'PageUp') step(-1);
   else if (e.key === ' ' && !onButton) $('play').click();
   else if (/^[1-9]$/.test(e.key)) { stopTour(); goTo(+e.key - 1); }
-  else if (e.key === 'h') $('bhide').click();
-  else if (e.key === 'm') $('bsound').click();
+  else if (e.key.toLowerCase() === 'h') $('bhide').click();
+  else if (e.key.toLowerCase() === 'm') $('bsound').click();
   else return;
   e.preventDefault();
 });
+
+/* A button clicked with the mouse gives the keyboard back, so that Space means pause. */
+document.addEventListener('click', e => { const b = document.activeElement; if (e.detail && !$('flakes').open && b && b.matches('button')) b.blur(); });
 
 /* ------------------------------------------------------------------ units */
 
@@ -211,11 +235,16 @@ function acrossText(m) {
   if (m >= 1e-9) return tidy(m * 1e9) + ' millionths of a mm';
   return tidy(m * 1e12) + ' billionths of a mm';
 }
+const one = text => text.replace(/^1 (light-year|mile|metre|thousandth|millionth|billionth)s\b/, '1 $1');
+/* How wide the picture is. Near a scene the figure follows that scene's own
+ * zoom; the rest of the way to the next one goes by while the two cross over. */
 function metresAt(Z) {
-  const i = Math.floor(Z), f = Z - i, a = S[M.mod(i, N)].metres, b = S[M.mod(i + 1, N)].metres;
-  if (M.mod(i, N) !== N - 1) return Math.pow(10, M.lerp(Math.log10(a), Math.log10(b), f));
+  const i = Math.floor(Z), f = Z - i, A = M.mod(i, N), B = M.mod(i + 1, N);
+  const wide = n => { const s = scene(n); return Math.log10(s.state === 'ready' && s.wide ? s.wide() : S[n].metres); }, zoom = n => Math.log10(scene(n).span || 30), a = wide(A), b = wide(B);
   // The seam: smaller and smaller, then the whole sky.
-  return f < 0.45 ? Math.pow(10, Math.log10(a) - f * 12) : f > 0.62 ? Math.pow(10, Math.log10(b) + (1 - f) * 2) : 0;
+  if (A === N - 1) return f < 0.42 ? Math.pow(10, a - f * zoom(A) - 30 * Math.max(0, f - 0.32)) : f > 0.62 ? Math.pow(10, b + (1 - f) * zoom(B)) : 0;
+  const gap = Math.max(0.2, a - b);
+  return Math.pow(10, M.lerp(a - f * Math.min(zoom(A), gap), b + (1 - f) * Math.min(zoom(B), gap), M.smooth(0.32, 0.68, f)));
 }
 
 /* ------------------------------------------------------------------ words */
@@ -239,9 +268,9 @@ const rail = $('rail');
 const stops = S.map((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.style.top = i / (N - 1) * 100 + '%'; b.setAttribute('aria-label', s.name); b.onclick = () => { if (!railMoved) { stopTour(); goTo(i); } }; rail.append(b); return b; });
 /* The rail can also be dragged like a scroll bar. */
 let railDown = false, railMoved = false;
-rail.addEventListener('pointerdown', e => { railDown = true; railMoved = false; rail._y = e.clientY; });
-addEventListener('pointermove', e => { if (!railDown) return; if (Math.abs(e.clientY - rail._y) > 6) railMoved = true; if (!railMoved) return; const r = rail.getBoundingClientRect(); stopTour(); trip = null; idle = 0; goal = Math.floor(Z / N) * N + M.clamp((e.clientY - r.top) / r.height) * (N - 1); });
-addEventListener('pointerup', () => { railDown = false; setTimeout(() => { railMoved = false; }, 0); });
+rail.addEventListener('pointerdown', e => { railDown = true; railMoved = false; rail._y = e.clientY; rail._lap = Math.floor((Z + 0.5) / N) * N; });
+addEventListener('pointermove', e => { if (!railDown) return; if (Math.abs(e.clientY - rail._y) > 6) railMoved = true; if (!railMoved) return; const r = rail.getBoundingClientRect(); stopTour(); trip = null; idle = 0; goal = rail._lap + M.clamp((e.clientY - r.top) / r.height) * (N - 1); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { railDown = false; setTimeout(() => { railMoved = false; }, 0); });
 
 /* --------------------------------------------------------------- controls */
 
@@ -285,12 +314,19 @@ function touchPause() { if (mode === 'journey') dwell = Math.min(dwell, S[M.mod(
 /* -------------------------------------------------------- kept snowflakes */
 
 let kept = store.get('flakes', []); const MAX = 24;
+kept = Array.isArray(kept) ? kept.filter(f => f && f.recipe && f.img) : [];
+/* Store as many as fit, dropping the oldest from the store but never from the page. */
+const storeFlakes = () => { for (let n = 0; n <= kept.length; n++) if (store.set('flakes', kept.slice(n))) return true; return false; };
+const lasting = storeFlakes();                               // false where the browser lets us store nothing
+/* Is b the same crystal as a, at the same moment or later in its growth? */
+const later = (a, b) => a.recipe.seed === b.recipe.seed && a.tick <= b.tick && b.recipe.path.length >= a.recipe.path.length
+  && b.recipe.path.every((k, i) => i < a.recipe.path.length ? k.join() === a.recipe.path[i].join() : k[0] >= a.tick);
 const portrait = px => { const s = SFS.byId.snowflake; return s && s.state === 'ready' && s.portrait ? s.portrait(px) : null; };
 function saveFlake() {
   const s = SFS.byId.snowflake, pic = portrait(200); if (!pic || !s.recipe) return false;
-  const recipe = s.recipe(), img = pic.toDataURL('image/png');
-  kept = kept.filter(f => f.recipe.seed !== recipe.seed); kept.push({ recipe, img, when: Date.now() }); kept = kept.slice(-MAX);
-  while (!store.set('flakes', kept) && kept.length > 1) kept.shift();
+  const flake = { recipe: s.recipe(), tick: s.tick, img: pic.toDataURL('image/png'), when: Date.now() };
+  if (kept.some(f => later(flake, f))) return true;          // a kept one growing again: we have it, further grown
+  kept = [...kept.filter(f => !later(f, flake)), flake].slice(-MAX); storeFlakes();
   showCount(); snowThem(); return true;
 }
 function keepFlake(e) { const b = e.currentTarget; if (saveFlake()) { b.textContent = 'Kept. It will fall in the valley'; setTimeout(() => { b.textContent = 'Keep this one'; }, 2600); SFS.sound('chime', { v: 0.7, pitch: 0.8 }); } touchPause(); }
@@ -303,23 +339,23 @@ async function snowThem() {
 }
 function openFlakes() {
   const g = $('grid'); g.textContent = '';
-  $('flakesnote').textContent = kept.length ? 'Pick one to grow it again. The newest eight are falling in the valley.' : 'None yet. Go to the snowflake, steer it through the cloud, and keep the ones you like. They stay on this device and fall in the valley.';
+  $('flakesnote').textContent = kept.length ? 'Pick one to grow it again. The newest eight are falling in the valley.' + (lasting ? '' : ' They last until you close or reload this page.') : 'None yet. Go to the snowflake, steer it through the cloud, and keep the ones you like. They ' + (lasting ? 'stay on this device and ' : '') + 'fall in the valley.';
   [...kept].reverse().forEach((f, n) => {
     const d = new Date(f.when).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     g.append(el('figure', {}, el('button', { className: 'flake', ariaLabel: `Grow snowflake ${kept.length - n} again`, onclick: () => { $('flakes').close(); stopTour(); SFS.byId.snowflake.regrow(f.recipe); goTo(FLAKE); } }, el('img', { src: f.img, alt: '' })),
-      el('figcaption', {}, d, el('button', { className: 'drop', textContent: 'Let it melt', onclick: () => { kept = kept.filter(x => x !== f); store.set('flakes', kept); showCount(); snowThem(); openFlakes(); } }))));
+      el('figcaption', {}, d, el('button', { className: 'drop', textContent: 'Let it melt', onclick: () => { kept = kept.filter(x => x !== f); storeFlakes(); showCount(); snowThem(); openFlakes(); } }))));
   });
   if (!$('flakes').open) $('flakes').showModal();
 }
 
 /* The end of the first time round. */
 function finish() {
-  lap = 0; mode = 'free'; const pic = portrait(380);
+  lap = 0; play(false); const pic = portrait(380);
   if (pic) { $('finishpic').src = pic.toDataURL('image/png'); saveFlake(); }
   $('finishpic').hidden = !pic; $('finish').hidden = false; body.classList.add('ending'); SFS.sound('swell', { v: 0.8 });
 }
 function endFinish() { $('finish').hidden = true; body.classList.remove('ending'); }
-$('again').onclick = () => { endFinish(); play(true); };
+$('again').onclick = () => play(true, true);
 $('another').onclick = () => { endFinish(); SFS.byId.snowflake.reseed(newSeed()); goTo(FLAKE); play(false); mode = 'free'; $('play').textContent = 'Carry on'; };
 $('explore').onclick = () => { endFinish(); $('play').textContent = 'Carry on'; };
 const newSeed = () => (Date.now() ^ Math.random() * 1e9) >>> 0;
@@ -346,16 +382,34 @@ const pins = Array.from({ length: 6 }, () => $('labels').appendChild(el('span', 
 function drawLabels() {
   const s = scene(Math.round(Z)), z = Z - Math.round(Z);
   const list = s.state === 'ready' && s.labels && mode !== 'title' ? s.labels({ z, zoom: Math.pow(s.span, z), w: E.w, h: E.h, aspect: E.w / E.h, time: s.age, yaw: s.orbit.yaw, pitch: s.orbit.pitch, q: E.q, calm: E.calm, px: E.h / 900 }) || [] : [];
+  // Keep clear of the words, the list of scales, the edge and each other.
+  const edge = rail.getBoundingClientRect(), words = [$('story').getBoundingClientRect(), $('panel').getBoundingClientRect()], taken = [];
   pins.forEach((p, i) => {
-    const L = list[i], a = L ? M.clamp(L.a ?? 1) : 0; p.hidden = a < 0.01; if (p.hidden) return;
-    if (p._t !== L.text) p.textContent = p._t = L.text;
-    p.style.opacity = a; p.style.transform = `translate(${((L.x * 0.5 + 0.5) * box.width).toFixed(1)}px, ${((0.5 - L.y * 0.5) * box.height).toFixed(1)}px) translateY(-50%)`;
+    const L = list[i]; let a = L ? M.clamp(L.a ?? 1) : 0; p.hidden = a < 0.01; if (p.hidden) return;
+    if (p._t !== L.text) { p.textContent = p._t = L.text; p._w = p.offsetWidth; }
+    const x = (L.x * 0.5 + 0.5) * box.width, y = (0.5 - L.y * 0.5) * box.height, end = (y < edge.bottom + 14 ? edge.left : box.width) - 10;
+    const left = x + p._w > end - (p._left ? 30 : 0) && x > p._w;
+    if (left !== p._left) { p._left = left; p._in = 0; p.classList.toggle('left', left); }
+    a *= p._in = Math.min(1, p._in + 0.05);                  // comes up again on its new side instead of jumping across
+    const x0 = left ? x - p._w : x;
+    for (const t of taken) if (x0 < t.x + t.w && t.x < x0 + p._w) a *= M.smooth(15, 26, Math.abs(y - t.y));
+    for (const r of words) if (x0 < r.right && r.left < x0 + p._w) a *= M.smooth(8, 26, r.top - y);
+    if (a > 0.3) taken.push({ x: x0, y, w: p._w });
+    p.style.opacity = a; p.style.transform = `translate(${x0.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`;
   });
+}
+/* On a phone the title flake hangs between the title and the line under it. */
+function stageFlake() {
+  const f = scene(FLAKE);
+  if (innerWidth > 720) { f.stage = null; f.staged = 0; return; }
+  const a = document.querySelector('#title h1').getBoundingClientRect().bottom, b = document.querySelector('#title p').getBoundingClientRect().top;
+  if (!f.stage) f.staged = 1;
+  f.stage = { on: true, rise: 1 - (a + b) / box.height, room: Math.max(0.2, (b - a - 24) / box.height / 0.76) };
 }
 let slow = 0;
 function drawWords(dt) {
-  $('bead').style.top = (() => { const p = M.mod(Z, N); return (p <= N - 1 ? p / (N - 1) : 1 - (p - N + 1)) * 100 + '%'; })();
-  const seam = metresAt(Z); $('across').textContent = seam ? acrossText(seam) + ' across' : 'smaller than anything we can see';
+  $('bead').style.top = (() => { const p = M.mod(Z, N); return (p <= N - 1 ? p / (N - 1) : 1 - M.smooth(0.3, 0.7, p - N + 1)) * 100 + '%'; })();
+  const wide = metresAt(Z); $('across').textContent = wide > 5e-14 ? one(acrossText(wide)) + ' across' : 'smaller than anything we can see';
   if ((slow += dt) < 0.12) return; slow = 0;
   const s = scene(here()); $('fact').textContent = s.state === 'ready' && s.readout && Math.abs(Z - Math.round(Z)) < 0.4 ? inUnits(s.readout()) || '' : '';
   live.forEach(f => f());
@@ -369,6 +423,7 @@ function frame(now) {
   const ms = now - prev; prev = now; watchPace(ms);
   const dt = M.clamp(ms / 1000, 0.004, 0.05);
   clock += dt; move(dt);
+  if (mode === 'title') stageFlake();
   if (scene(Math.round(Z)).state === 'ready') fade = Math.min(1, fade + dt / 1.2);
   E.frame(dt, Z, { fade: M.smooth(0, 1, fade), time: clock % 97 });
   SFS.audio.tick(Z, clock);
@@ -391,11 +446,10 @@ async function prepare() {
       await SFS.breathe();
       try { s.step(1 / 60, { time: 0, z: 0, q: E.q, calm: E.calm }); s.render({ z: 0, zoom: 1, w: tiny.w, h: tiny.h, aspect: 1.6, target: tiny, time: 0, yaw: s.orbit.yaw, pitch: s.orbit.pitch, q: E.q, calm: true, px: 0.05 }); } catch (err) { console.warn(s.id, err); }
     }
-    pace.rest = 900; pace.sum = pace.n = 0;
     if (order[n] === 0) start.forEach(b => { b.disabled = false; });   // enough for the way out
     await new Promise(r => setTimeout(r, 30));
   }
-  tiny.dispose();
+  tiny.dispose(); preparing = false; pace.rest = 900;
   const lost = S.filter((_, i) => scene(i).state === 'failed').map(s => s.name.toLowerCase());
   $('making').textContent = lost.length ? `Could not start: ${lost.join(', ')}. The rest will run.` : '';
   snowThem();

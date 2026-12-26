@@ -83,14 +83,20 @@ function build() {
 
 A.set = on => {
   A.on = on;
+  // On an iPhone, play even when the ring switch is off: somebody has just asked for sound.
+  if (on) try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not offered */ }
   if (on && !ctx) { try { build(); } catch (e) { A.on = false; return; } }
   if (!ctx) return;
   if (on) ctx.resume();
   master.gain.cancelScheduledValues(ctx.currentTime);
   master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, on ? 0.9 : 0.15);
+  if (!on) setTimeout(() => { if (!A.on) ctx.suspend(); }, 2000); // silent by now, so stop working
 };
 /* Stop using the battery while the page is hidden. */
 A.sleep = asleep => { if (ctx && A.on) asleep ? ctx.suspend() : ctx.resume(); };
+
+/* A phone call or an alarm can leave the sound stopped; the next touch starts it again. */
+addEventListener('pointerup', () => { if (ctx && A.on && ctx.state !== 'running') ctx.resume(); });
 
 /* Call about every frame with the zoom position. */
 A.tick = (Z, time) => {

@@ -84,14 +84,17 @@ function habit(T, M) {
 
 /* The way down, made from the seed: [size, temperature, moisture] knots, with
  * the size from 0 to 1. It starts dry, which gives a plate to branch from, and
- * then swings between moist and dry air. One flake in eight stays rather dry. */
-function fallPath(seed) {
+ * then swings between moist and dry air, and the air warms on the way down.
+ * One flake in eight stays rather dry. Flakes kept before the warming was added
+ * have no `way` in their recipe, and still grow as they did then. */
+const WAY = 2;
+function fallPath(seed, way) {
   const r = rng(seed), dry = r() < 0.12;
-  const knots = [[0, r.range(-19, -10), r.range(.08, .22)]];
+  const warms = way >= 2, knots = [[0, warms ? r.range(-21, -17) : r.range(-19, -10), r.range(.08, .22)]];
   let u = r.range(.10, .24), wet = true;
-  knots.push([u * .8, r.range(-19, -10), r.range(.1, .25)]);
+  knots.push([u * .8, warms ? r.range(-20, -16) : r.range(-19, -10), r.range(.1, .25)]);
   while (u < 1.1) {
-    const T = clamp(-15 + (r() + r() + r() - 1.5) * 9, -28, -8.5), M = dry ? r.range(.25, .55) : wet ? r.range(.6, 1) : r.range(.2, .5);
+    const swing = r() + r() + r() - 1.5, T = clamp(warms ? -15 + 8 * (u - .5) + swing * 5 : -15 + swing * 9, -28, -8.5), M = dry ? r.range(.25, .55) : wet ? r.range(.6, 1) : r.range(.2, .5);
     knots.push([u + .03, T, M]);
     u += wet ? r.range(.1, .32) : r.range(.05, .13);
     wet = wet ? r() < .25 : r() < .95;
@@ -446,6 +449,8 @@ SFS.scene({
     { type: 'pad', id: 'air', label: 'The air it is falling through', x: { label: 'Temperature', min: -30, max: 0 }, y: { label: 'Moisture', min: 0, max: 1 }, value: [-15, 0.5] },
     { type: 'button', id: 'fresh', label: 'Start a new flake' },
   ],
+  breadth: 0, // how much the picture spans, in metres
+  stage: null, staged: 0, // where the title page wants the flake on a phone: { on, rise, room }
   seed: 12, // the first flake; every later one gets its seed from the one before
 
   async init(G) {
@@ -494,9 +499,9 @@ SFS.scene({
 
   /* ---- the life of a flake ---- */
 
-  begin(seed, replay = null) {
-    this.seed = seed >>> 0;
-    this.path = fallPath(this.seed);
+  begin(seed, replay = null, way = WAY) {
+    this.seed = seed >>> 0; this.way = way;
+    this.path = fallPath(this.seed, way);
     this.goal = this.path.goal;
     this.air = airAt(this.path, 0);
     this.replay = replay;   // a recorded list of changes to the air, to be made again
@@ -516,17 +521,17 @@ SFS.scene({
   },
 
   /* Let the present flake drift away and start another. */
-  reseed(seed, replay = null) {
+  reseed(seed, replay = null, way = WAY) {
     if (seed === undefined) seed = Math.floor(rng(this.seed + 77)() * 1e9);
     this.relief();
     [this.map, this.oldMap] = [this.oldMap, this.map];
     this.leaving = { t: 0, size: this.size, goal: this.goal, reach: this.reach, side: this.leaving && this.leaving.side > 0 ? -1 : 1 };
-    this.begin(seed, replay);
+    this.begin(seed, replay, way);
     this.relief();
   },
   cue() { this.reseed(); },
-  recipe() { return { seed: this.seed, path: this.taken.map(k => k.slice()) }; },
-  regrow({ seed, path }) { this.reseed(seed, path && path.length ? path : null); },
+  recipe() { return { seed: this.seed, way: this.way, path: this.taken.map(k => k.slice()) }; },
+  regrow({ seed, path, way = 1 }) { this.reseed(seed, path && path.length ? path : null, way); },
   progress() { return this.done ? 1 : clamp(this.size / this.goal); },
 
   takeAir([T, M]) {
@@ -637,6 +642,7 @@ SFS.scene({
   },
 
   step(dt, { time, z, q, calm }) {
+    if (this.stage) this.staged += ((this.stage.on ? 1 : 0) - this.staged) * (1 - Math.exp(-dt * 2));
     this.frame++; this.flakeAge += dt; this.sinceChime += dt;
     for (const t of this.touches) t.t += dt;
     if (this.leaving && (this.leaving.t += dt) > LEAVE) this.leaving = null;
@@ -646,6 +652,10 @@ SFS.scene({
     if (this.done) this.restAge += dt;
     if (z > .25) this.restAge = Math.min(this.restAge, LINGER - 8); // still there when the visitor comes back out
     if (this.restAge > LINGER) this.reseed();
+
+    // The picture's width follows the crystal, gently when a new one starts.
+    const { w, h } = SFS.engine, breadth = 2 * (w / h) * this.size / this.fills(this.size, this.goal, w / h) * FULL * MM / 1000;
+    this.breadth = this.breadth ? this.breadth * Math.pow(breadth / this.breadth, 1 - Math.exp(-dt * 2)) : breadth;
 
     // It turns slowly in its own plane and sways, and comes back after a drag.
     this.spin += dt * (calm ? .004 : .014) * (1 - smooth(.02, .2, z));
@@ -662,6 +672,15 @@ SFS.scene({
 
   /* ---- drawing ---- */
 
+  /* How much of the half height a flake fills. A young crystal is shown larger
+   * than life, so that it is worth looking at. */
+  fills(size, goal, aspect) {
+    const wide = Math.min(1, aspect * 1.15);
+    return .76 * Math.pow(clamp(size / goal, .01, 1), .55) * lerp(wide, Math.min(wide, this.stage ? this.stage.room : 1), this.staged);
+  },
+  /* How many metres the whole picture spans at zoom 1. */
+  wide() { return this.breadth || 5e-3; },
+
   /* How a flake lies: rotation (crystal to eye), and the place of its centre. */
   pose(view, size, goal, leaving) {
     const { z, zoom, time, aspect } = view, ease = 1 - smooth(0, .5, z), far = smooth(0, -.6, z);
@@ -673,10 +692,8 @@ SFS.scene({
     const s = (this.spin - this.turns * SIXTH) * ease, c = Math.cos(s), n = Math.sin(s);
     const X = [V[0], V[1], V[2]], Y = [V[4], V[5], V[6]];
     const turn = new Float32Array([0, 1, 2].map(i => X[i] * c + Y[i] * n).concat([0, 1, 2].map(i => Y[i] * c - X[i] * n), [V[8], V[9], V[10]]));
-    // A young crystal is shown larger than life, so that it is worth looking at.
-    const fills = .76 * Math.pow(clamp(size / goal, .01, 1), .55) * Math.min(1, aspect * 1.15);
-    const near = size / fills / TAN / zoom, dist = near * (1 + t * t * .09);
-    const rise = (aspect < 1 ? .16 : .02) * (1 - smooth(0, .35, z));
+    const near = size / this.fills(size, goal, aspect) / TAN / zoom, dist = near * (1 + t * t * .09);
+    const rise = lerp(aspect < 1 ? .16 : .02, this.stage ? this.stage.rise : 0, this.staged) * (1 - smooth(0, .35, Math.abs(z)));
     const at = leaving
       ? [near * TAN * leaving.side * .08 * t * t, near * TAN * (rise - .19 * t * t), -dist]
       : [0, near * TAN * rise, -dist];
@@ -712,6 +729,17 @@ SFS.scene({
       uSize: this.size, uHalf: this.reach / FULL * 1.04 + .03, uBlur: 0, uShow: smooth(1.2, 2.3, this.flakeAge),
       uRipple, uRipples: n,
     });
+  },
+
+  /* The same crystal, hung in the picture of the scene before this one, so that
+   * there is only ever one flake while the two are mixed. */
+  guest(view, back, show) {
+    const z = view.z - 1, { yaw, pitch } = this.orbit, pose = this.pose(Object.assign({}, view, { z, zoom: Math.pow(this.span, z), yaw, pitch, time: this.age }), this.size, this.goal, null);
+    this.G.drawIds(this.iceP, view.target, {
+      uP: pose.P, uTurn: pose.turn, uAt: pose.at, uEye: pose.eye, uForm: this.map.texs[0], uPast: this.map.texs[1],
+      uBack: back, uView: [view.w, view.h], uTime: this.age, uQ: view.q, uClose: 0,
+      uSize: this.size, uHalf: this.reach / FULL * 1.04 + .03, uBlur: 0, uShow: show * smooth(1.2, 2.3, this.flakeAge), uRipple: new Float32Array(16), uRipples: 0,
+    }, { mode: 'strip', count: 4, state: { blend: 'premul' } });
   },
 
   /* A screen point carried onto the plane of the crystal. */
@@ -764,7 +792,7 @@ SFS.scene({
 
   readout() {
     const T = (Math.round(this.air[0] * 10) / 10 || 0).toFixed(1).replace('-', '\u2212'), mm = 2 * this.size * FULL * MM, minutes = Math.max(1, Math.round(this.minutes));
-    return `${T} °C, ${mm.toFixed(mm < .1 ? 2 : 1)} mm across after ${minutes} minute${minutes > 1 ? 's' : ''}`;
+    return `${T} °C, crystal ${mm.toFixed(mm < .1 ? 2 : 1)} mm wide after ${minutes} minute${minutes > 1 ? 's' : ''}`;
   },
 });
 

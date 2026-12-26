@@ -34,7 +34,7 @@ Snowflakes you keep are stored in your own browser, and they fall in the valley.
 | Young sun | Gas flow, up to 229,376 grains of dust and ice, planets and comets | Distances are squeezed, planets are far too big, and most of each gap's shape comes from a formula |
 | Earth | Two layers of air on a turning planet, with evaporation, cloud, rain and snow | Only two layers, sea temperature from a formula, and fine cloud texture from noise carried on the wind |
 | Valley | Rivers and rain carving the land once at the start, then snow that falls, drifts and slides | The village and the line of the valley. The wind follows the ground but is not a true flow |
-| Snowflake | One crystal growing from vapour, by the Gravner and Griffeath rules | The table linking temperature and moisture to shape was tuned by eye. Real flakes are never this symmetrical |
+| Snowflake | One crystal growing from vapour, by the Gravner and Griffeath rules | The table linking temperature and moisture to shape was tuned by eye. Near -5 °C real crystals grow as needles and hollow columns, which this flat model cannot make. Real flakes are never this symmetrical |
 | Ice | Around 1,300 water molecules moving under a published force law (mW) | Freezing is helped along, or you would wait hundreds of times longer |
 | Hydrogen atom | Exact solutions of the Schrödinger equation for the first four energy levels | Light is drawn far more tightly rippled than it is, and real atoms choose their own moment to glow |
 

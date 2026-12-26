@@ -1,5 +1,7 @@
-/* The words, and how wide each picture is. Kept apart from the code so that
- * they are easy to change. One entry per scene, in order. */
+/* The words, how wide each picture is and how many seconds the journey stays.
+ * Kept apart from the code so that they are easy to change. One entry per scene,
+ * in order. `lean` is how far the journey leans in during a stay (0.13 if left
+ * out): none for the snowflake, or its tips would grow out of the picture. */
 SFS.story = [
   {
     id: 'web', name: 'Web of galaxies', metres: 4.7e24, stay: 25,
@@ -16,7 +18,7 @@ SFS.story = [
     has: { hydrogen: true },
   },
   {
-    id: 'remnant', name: 'Exploding star', metres: 9.5e16, stay: 27,
+    id: 'remnant', name: 'Exploding star', metres: 1.9e17, stay: 27,
     title: 'Blow up a star',
     text: 'There was no oxygen at the beginning. It is made inside big stars and thrown out when they explode. The teal is oxygen, and that is really its colour. Every snowflake that ever fell needed a blast like this one.',
     tap: 'Tap to set off another star',
@@ -39,12 +41,12 @@ SFS.story = [
   {
     id: 'valley', name: 'Valley', metres: 2e3, stay: 24,
     title: 'Wait for a cold night',
-    text: 'High in the cloud, a speck of dust gathers a film of ice and starts to fall. It takes most of an hour to come down.',
+    text: 'High in the cloud, a speck of dust gathers a film of ice and starts to fall. It takes about half an hour to come down.',
     tap: 'Tap to send a gust',
     has: { hydrogen: true, oxygen: true, cold: true },
   },
   {
-    id: 'snowflake', name: 'Snowflake', metres: 3e-3, stay: 52,
+    id: 'snowflake', name: 'Snowflake', metres: 5e-3, stay: 52, lean: 0,
     title: 'Let it grow',
     text: 'All six arms feel the same air at the same moment, so they grow alike. No two flakes fall the same way, so no two are the same. You can steer this one: warmer, colder, wetter, drier.',
     tap: 'Tap the ice to ring it',
@@ -58,7 +60,7 @@ SFS.story = [
     has: { hydrogen: true, oxygen: true, cold: true },
   },
   {
-    id: 'atom', name: 'Hydrogen atom', metres: 3e-10, stay: 28,
+    id: 'atom', name: 'Hydrogen atom', metres: 1.2e-9, stay: 28,
     title: 'Find the oldest part',
     text: 'One hydrogen atom. Its core is 13.8 billion years old. The cloud is everywhere its one electron might be. As far as we can tell, the web of galaxies grew from ripples smaller than this. So if you keep going down, you come out at the top.',
     tap: 'Tap to send in some light',

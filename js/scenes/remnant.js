@@ -486,9 +486,10 @@ const scene = SFS.scene({
 
   enter() { if (this.lit || this.clock > SWELL) this.renew(0); else this.clock = 0; },
   cue() { this.restart(0.6); },
-  /* Begin the show again, `at` seconds in. If gas is glowing it fades first. */
+  /* Begin the show again, `at` seconds in. If gas is glowing it fades first. A
+   * star that is still on its way to the blast may simply carry on. */
   restart(at) {
-    if (!this.lit && this.clock < SWELL && this.madeWith === this.lumps) { this.clock = Math.max(this.clock, at); return; }
+    if (!this.lit && !this.leaving && this.clock < BOOM && this.madeWith === this.lumps) { this.clock = Math.max(this.clock, at); return; }
     this.returnTo = at; this.leaving = this.leaving || LEAVE;
   },
 
@@ -554,7 +555,10 @@ const scene = SFS.scene({
 
   step(dt) {
     const before = this.clock; this.clock += dt;
-    if (this.leaving) { this.leaving -= dt; if (this.leaving <= 0) this.renew(this.returnTo); }
+    if (this.leaving) {
+      if (!this.lit) this.clock = before;     // nothing has gone off yet, and this star will not
+      this.leaving -= dt; if (this.leaving <= 0) this.renew(this.returnTo);
+    }
     else if (before < BOOM && this.clock >= BOOM) { this.blast([0, 0, 0], MAIN, true); SFS.sound('thump', { v: 1 }); }
     else if (this.clock > CYCLE) this.renew(0);
     else if (this.lit && this.now.t > 2.9) this.clock = Math.max(this.clock, FADE);

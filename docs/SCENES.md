@@ -6,13 +6,13 @@
 |---|---|---|---|
 | 0 | `web` | the cosmic web falling together out of ripples | 500 million light-years |
 | 1 | `galaxy` | a spiral galaxy and the ones that pass it | 150,000 light-years |
-| 2 | `remnant` | a star blows up and throws out its oxygen | 10 light-years |
+| 2 | `remnant` | a star blows up and throws out its oxygen | 20 light-years |
 | 3 | `disc` | a young sun, its disc and the snow line | 10 billion km |
 | 4 | `earth` | Earth's weather | 20,000 km |
 | 5 | `valley` | a mountain valley on a snowy night | 2 km |
-| 6 | `snowflake` | one snow crystal growing as it falls | 3 mm |
+| 6 | `snowflake` | one snow crystal growing as it falls | about 5 mm, following the crystal |
 | 7 | `lattice` | the water molecules in the ice | 3 nanometres |
-| 8 | `atom` | one hydrogen atom | 1 ångström |
+| 8 | `atom` | one hydrogen atom | about 1 nanometre, more when the atom is excited |
 
 After the atom it goes back to the web, and that is real physics: the pattern of galaxies began as quantum ripples smaller than an atom.
 

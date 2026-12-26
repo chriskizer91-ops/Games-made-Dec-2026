@@ -247,6 +247,9 @@ function makeGL(gl) {
   G.target = (w, h, { fmt = 'rgba16f', filter = 'linear', wrap = 'clamp', depth = false, count = 1, data = null } = {}) => {
     fmt = pick(fmt);
     w = Math.max(1, w | 0); h = Math.max(1, h | 0);
+    // The stand-in may have more channels than the data was made for: spread it out.
+    const wide = d => { const c = d.length / (w * h); if (!/^rgba/.test(fmt) || c >= 4) return d; const o = new Float32Array(w * h * 4); for (let i = 0; i < d.length; i++) o[Math.floor(i / c) * 4 + i % c] = d[i]; return o; };
+    if (data) data = count > 1 ? data.map(wide) : wide(data);
     const texs = [], fb = gl.createFramebuffer();
     for (let i = 0; i < count; i++) texs.push(G.texture(w, h, { fmt, filter, wrap, data: count > 1 && data ? data[i] : data }));
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -487,11 +490,12 @@ E.init = (canvas, { preserve = false } = {}) => {
       void main(){
         vec2 p = (uv - .5) * vec2(uAspect, 1.) * 2.;
         float r = length(p) / length(vec2(uAspect, 1.));
-        float m = smoothstep(0., 1., clamp(uT * 1.9 - r * .9, 0., 1.));
+        float m = smoothstep(0., 1., clamp(uT * 1.4 - r * .4, 0., 1.));
         vec3 a = texture(uA, uv).rgb * uExpA, b = texture(uB, uv).rgb * uExpB;
         // Keep the handover bright: light adds up while both are on screen.
         float k = 4. * m * (1. - m);
-        vec3 c = a * (1. - m) + b * m;
+        // Bright things go sooner, or the new scene would open like a hole in them.
+        vec3 c = a * pow(1. - m, 1. + 2.5 * sat(lum(a) * .8)) + b * m;
         c += k * .35 * max(a * (1. - m), b * m);
         o = vec4(max(c, 0.), 1.);
       }`),

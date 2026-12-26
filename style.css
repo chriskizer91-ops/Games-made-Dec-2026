@@ -9,7 +9,7 @@
   --teal: #4fd6cd;
   --rose: #ff6d86;
   --edge: max(24px, env(safe-area-inset-left, 0px));
-  --shade: 0 0 2px rgba(5, 7, 13, .7), 0 1px 14px rgba(5, 7, 13, .85);
+  --shade: 0 0 2px rgba(5, 7, 13, .9), 0 0 6px rgba(5, 7, 13, .75), 0 1px 16px rgba(5, 7, 13, .85);
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; margin: 0; }
@@ -58,9 +58,9 @@ body.titling :is(#size, #tools, #rail, #story, #panel) { opacity: 0; visibility:
 #count:empty { display: none; }
 
 /* The nine scales */
-#rail { right: max(20px, env(safe-area-inset-right, 0px)); top: 92px; height: clamp(190px, calc(100vh - 490px), 400px); width: 190px; }
+#rail { right: max(20px, env(safe-area-inset-right, 0px)); top: 92px; height: clamp(190px, calc(100vh - 520px), 400px); width: 190px; }
 #rail::before { content: ""; position: absolute; right: 21px; top: 0; bottom: 0; width: 1px; background: var(--faint); }
-#rail button { position: absolute; right: 0; transform: translateY(-50%); height: 44px; width: 190px; padding: 0 40px 0 0; background: none; border: 0; border-radius: 8px; text-align: right; color: var(--soft); font-size: 15px; text-shadow: var(--shade); }
+#rail button { position: absolute; touch-action: none; right: 0; transform: translateY(-50%); height: 44px; width: 190px; padding: 0 40px 0 0; background: none; border: 0; border-radius: 8px; text-align: right; color: var(--soft); font-size: 15px; text-shadow: var(--shade); }
 #rail button::after { content: ""; position: absolute; right: 17px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--night); border: 1px solid var(--soft); }
 #rail button:hover, #rail button[aria-current] { color: var(--ice); }
 #bead { position: absolute; right: 14px; width: 15px; height: 15px; margin-top: -7.5px; border-radius: 50%; background: var(--ice); z-index: 1; box-shadow: 0 0 18px rgba(190, 240, 240, .7); }
@@ -100,9 +100,12 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 
 /* Words pinned to things in the picture */
 #labels { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
-#labels span { position: absolute; left: 0; top: 0; font-size: 15px; white-space: nowrap; padding-left: 30px; text-shadow: var(--shade); will-change: transform, opacity; }
+#labels span { position: absolute; left: 0; top: 0; font-size: 15px; line-height: 20px; color: #fff; white-space: nowrap; padding: 7px 14px 7px 30px; -webkit-mask-image: linear-gradient(transparent, #000 7px, #000 calc(100% - 7px), transparent); mask-image: linear-gradient(transparent, #000 7px, #000 calc(100% - 7px), transparent); text-shadow: 0 0 3px rgba(5, 7, 13, .9), 0 0 8px rgba(5, 7, 13, .8); background: linear-gradient(90deg, transparent 18px, rgba(5, 7, 13, .5) 38px, rgba(5, 7, 13, .5) calc(100% - 22px), transparent); will-change: transform, opacity; }
 #labels span::before { content: ""; position: absolute; left: 5px; top: 50%; width: 19px; height: 1px; background: currentColor; }
 #labels span::after { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: currentColor; }
+#labels span.left { padding: 7px 30px 7px 14px; background: linear-gradient(270deg, transparent 18px, rgba(5, 7, 13, .5) 38px, rgba(5, 7, 13, .5) calc(100% - 22px), transparent); }
+#labels span.left::before { left: auto; right: 5px; }
+#labels span.left::after { left: auto; right: 0; }
 
 /* Keepsakes */
 dialog { border: 1px solid var(--faint); border-radius: 18px; background: #0a0f18; color: var(--ice); width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 28px; overflow: auto; }
@@ -123,6 +126,8 @@ dialog h2 { font-size: 32px; }
 
 #sorry { position: fixed; inset: 0; margin: auto; width: min(440px, 86vw); height: fit-content; font-size: 19px; z-index: 9; }
 
+#sorry button { display: block; margin-top: 18px; }
+body.lost :is(#size, #tools, #rail, #story, #panel, #labels, #finish) { visibility: hidden; }
 body.quiet :is(#size, #rail, #story, #panel, #labels) { opacity: 0; visibility: hidden; }
 body.quiet #tools button:not(#bhide) { opacity: 0; visibility: hidden; }
 body.ending :is(#story, #panel, #labels) { opacity: 0; visibility: hidden; }
@@ -174,4 +179,19 @@ body:is(.titling, .quiet)::before { opacity: 0; }
   #finish img { width: 150px; height: 150px; }
   #finish h2 { font-size: 32px; } #finish .row { justify-content: center; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01s !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+/* Short windows: keep the controls below the list of scales. */
+@media (max-height: 720px) and (min-width: 721px) {
+  #rail { top: 80px; } #rail button { height: 24px; }
+  .pad { height: 110px; }
+  #panel, #controls { gap: 10px; }
+  #controls > button { padding: 0 12px; font-size: 14px; }
+}
+/* Very short, such as a phone on its side: the list becomes bare ticks and the controls stand beside it. */
+@media (max-height: 540px) {
+  #rail { top: 76px; right: 8px; width: 44px; height: calc(100vh - 106px); }
+  #rail button { width: 44px; height: 30px; padding: 0; font-size: 0; }
+  #panel, #story { right: 64px; } #panel, #controls { gap: 8px; }
+  .pad { height: 84px; }
+  #story { gap: 6px; } #story h2 { font-size: 26px; } #words { font-size: 15px; line-height: 1.4; }
+}
