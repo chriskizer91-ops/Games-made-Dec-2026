@@ -13,8 +13,8 @@
  *     places.
  *   - Each step: carry wind and warmth along (Lax-Wendroff), push the air from
  *     high to low pressure, turn it by the Coriolis angle, let the ground rub.
- *     Where the lower winds run together the air rises and cools; elsewhere it
- *     sinks and dries.
+ *     Where the lower winds run together the air rises and cools, and takes its
+ *     wind along to the upper layer; elsewhere it sinks and dries.
  *   - Water: it evaporates from open sea (more when warm and windy), travels
  *     with the wind, turns to cloud when the air that carries it rises, cools or
  *     climbs a mountain, and rains out, or lies as snow where it is cold.
@@ -22,6 +22,11 @@
  *   - The clouds' fine texture is noise, but noise whose coordinates have been
  *     carried by the simulated wind. That is what draws it into fronts, commas
  *     and spirals. Two sheets overlap at any time and one is always fading in.
+ *
+ * What comes out, without being put in: trade winds towards the equator, west
+ * winds in the middle latitudes, jet streams of 30 to 50 m/s above them, strongest
+ * in the winter half, and lows that turn leftwards in the north and rightwards in
+ * the south.
  *
  * THE PICTURE is two passes over the pixels: the first finds how high cloud and
  * land stand at each spot, the second lights them by Sun or Moon, with shadows
@@ -271,7 +276,8 @@ void main(){
   vec3 dir = rayAt(uv); float b = dot(uEye, dir); vec3 cv = uEye - dir * b; float r2 = dot(cv, cv);
   o = vec4(0.);
   if (b < 0. && r2 < 1. - 6. * b * uPix){                               // a few pixels past the edge, so that the edge itself is filled
-    float h = sqrt(max(1. - r2, 0.)); vec3 s = normalize(cv - dir * h); float foot = (-b - h) * uPix / sqrt(max(h, .08)), c = max(length(s.xz), .02);
+    float h = sqrt(max(1. - r2, 0.)); vec3 s = normalize(cv - dir * h); float c = max(length(s.xz), .02);
+    float foot = (-b - h) * uPix / pow(max(h, .05), .8);               // the ground that a pixel covers: more where we see it at a slant
     sides(s);
 
     // The weather moves in steps. In between, look up where the air has come from since the last one.
@@ -335,7 +341,7 @@ vec3 aurora(vec3 dir, float t, float t1){
   for (int i = 0; i < uCurtain && t < t1; i++){
     vec3 p = uEye + dir * t; float r = length(p), a = (r - 1.016) / .034;
     vec2 q = vec2(dot(p, x), dot(p, y)) / r, f = textureLod(uNoise, q * .5 + uTime * .0012, 3.).ra - .5;
-    float ring = length(q + f * .3) - .36, go = clamp(abs(ring) * .55, .007, .09);
+    float ring = length(q + f * .3) - .36, go = clamp(abs(ring) * .55, .014, .09);
     if (a > 0. && abs(ring) < .07 && dot(p, uPole) > 0.){
       float k = textureLod(uNoise, q * 3.1 - uTime * .004, 1.).b;
       sum += go * exp(-ring * ring * 4000.) * smoothstep(0., .1, a) * exp(-a * 3.2) * (.15 + 2.2 * k * k) * smoothstep(.02, -.16, dot(p, uSun)); }
@@ -476,7 +482,7 @@ SFS.scene({
     await SFS.breathe();
     Object.assign(this, {
       turn: 0, steps: 0, clock: 0, stirs: [], hurry: 1, shown: this.month, rand: M.rng(4), off: LIVES.map(() => [0, 0, 0]),
-      look: { z: 0, aspect: 1.6 }, storms: [], snowy: 0, mark: { at: [0, 0, 1], a: 0 }, nextSurvey: 0,
+      zoom: 0, storms: [], snowy: 0, mark: { at: [0, 0, 1], a: 0 }, nextSurvey: 0,
     });
 
     // Give the weather a head start of four days on the coarse grid. This start grows a fine storm over the Atlantic.
@@ -611,10 +617,10 @@ SFS.scene({
 
   pointer(e) {
     if (e.type !== 'tap') return false;
-    const c = this.camera(this.look.z, e.aspect), x = e.x * c.half * e.aspect, y = (e.y - c.lift) * c.half;
+    const c = this.camera(this.zoom, e.aspect), x = e.x * c.half * e.aspect, y = (e.y - c.lift) * c.half;
     const d = M.norm(M.add(c.fwd, M.add(M.scale(c.right, x), M.scale(c.up, y)))), b = M.dot(c.eye, d), h = b * b - M.dot(c.eye, c.eye) + 1;
     if (h < 0 || b > 0) return false;
-    this.stir(M.norm(M.add(c.eye, M.scale(d, -b - Math.sqrt(h)))), lerp(.085, .05, smooth(0, .5, this.look.z)), 10, 3.5);
+    this.stir(M.norm(M.add(c.eye, M.scale(d, -b - Math.sqrt(h)))), lerp(.085, .05, smooth(0, .5, this.zoom)), 10, 3.5);
     SFS.sound('whoosh', { v: .6, x: e.x });
     return true;
   },
@@ -665,13 +671,13 @@ SFS.scene({
 
   render(view) {
     const { G, p } = this, { z, q, w, h, aspect, target } = view, c = this.camera(z, aspect), deep = smooth(0, .5, z), wide = c.half * aspect;
-    this.look = { z, aspect }; this.eye = c.eye; this.sun = c.sun;
+    this.zoom = z; this.eye = c.eye; this.sun = c.sun;
     const scale = [.55, .62, 1][q], lw = Math.round(w * scale), lh = Math.round(h * scale);
     if (!this.sheet || this.sheet.w !== lw || this.sheet.h !== lh) { if (this.sheet) this.sheet.dispose(); this.sheet = G.target(lw, lh, {}); }
     const [uA, uB, uC] = this.now.air.read.texs, [uD0, uD1, uD2, uD3] = this.now.ride.read.texs;
     const cam = { uEye: c.eye, uFwd: c.fwd, uRt: M.scale(c.right, wide), uUp: M.scale(c.up, c.half), uShift: [0, c.lift], uVP: c.VP, uPix: 2 * c.half / h };
     G.pass(p.lay, this.sheet, {
-      ...cam, uA, uB, uC, uD0, uD1, uD2, uD3, uMaps: this.maps, uNoise: this.noise, uAhead: this.clock, uGrid: [this.now.w, this.now.h],
+      ...cam, uPix: 2 * c.half / Math.sqrt(h * lh), uA, uB, uC, uD0, uD1, uD2, uD3, uMaps: this.maps, uNoise: this.noise, uAhead: this.clock, uGrid: [this.now.w, this.now.h],
       uMix: LIVES.map((life, i) => 1 - Math.abs(2 * (this.ageOf(i) + this.clock / DT) / life - 1)), uOff: this.off.flat(),
     });
 
@@ -684,7 +690,7 @@ SFS.scene({
       ...cam, uL: this.sheet, uColor: this.color, uMaps: this.maps, uB, uNoise: this.noise, uSeason: this.season, uTime: view.time, uSize: [lw, lh],
       uSun: c.sun, uMoonDisc: disc, uMoon: M.norm(M.add(M.scale(disc, 1 - k), M.scale(side, k))), uSky: [cos, 0, sin, 0, 1, 0, -sin, 0, cos],
       uPole: M.scale(place(80.7, -72.7), this.season > 0 ? -1 : 1), uHr: lerp(.0055, .0026, deep), uTall: lerp(.011, .006, deep), uNight: lerp(.25, 1.25, deep),
-      uAirSteps: [5, 6, 10][q], uSteps: [0, 5, 9][q], uShade: [2, 2, 4][q], uCurtain: [12, 15, 28][q],
+      uAirSteps: [5, 6, 10][q], uSteps: [0, 5, 9][q], uShade: [2, 2, 4][q], uCurtain: [14, 18, 28][q],
     });
   },
 });

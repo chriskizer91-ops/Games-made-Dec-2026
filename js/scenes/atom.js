@@ -1,8 +1,8 @@
 /* One hydrogen atom.
  *
- * What is computed. The electron is an exact solution of the Schroedinger
- * equation for hydrogen: a sum of the 30 true states with n = 1 to 4, each with
- * its own complex coefficient. Nothing about the shapes is drawn by hand.
+ * What is computed. The electron is a wave built from exact solutions of the
+ * Schroedinger equation for hydrogen: a sum of all 30 states with n = 1 to 4,
+ * each with its own complex coefficient. None of the shapes is drawn by hand.
  *  - Every coefficient turns at the rate of its true energy, -13.6 eV / n^2.
  *    That is why a mix of two levels swings or goes round. The clock runs about
  *    10^15 times slow, and it is geared so that whichever swing is under way
@@ -12,9 +12,10 @@
  *    light's polarisation, to the state it is in. The selection rule (l changes
  *    by one) and the direction of the lobes both come out of that.
  *  - Giving out light follows the semi-classical theory of Jaynes: the swinging
- *    charge radiates, and is slowed by its own light. The rings that spread out
- *    are the field of the live dipole moment <psi| r |psi>, as strong as it was
- *    when they left. Which level it falls to is drawn with the true odds.
+ *    charge radiates, and its own light brings it down. The rings that spread
+ *    out are the field of the live dipole moment <psi| r |psi>, as strong as it
+ *    was when they left. Unless the show or the slider asks for a certain
+ *    level, the one it falls to is drawn with the true odds.
  *  - The sparks are positions drawn at random from |psi|^2 by rejection
  *    sampling: where the electron would be found, measured on many atoms alike.
  *  - The foam further in is a vacuum: a flat sheet of a free, massless field
@@ -23,9 +24,11 @@
  *
  * What is simplified. Spin and all finer splitting are left out, and so is the
  * oxygen the atom is bound to, apart from a glow. Real atoms give out light at
- * a random moment; here the show decides when. Light is shown as short ripples
+ * a random moment; here the show decides when. Light is shown as fine ripples
  * far closer together than the real wavelength, which is a thousand times the
  * size of the atom, and its colour is a hint: most of it is not visible. The
+ * membranes in the cloud join places of equal density; pale means that the wave
+ * is at its crest there. The lamp that seems to shine on them is for looks. The
  * camera backs off as the atom grows, by less than the real growth. The core is
  * drawn as a point of light, though to scale it could not be seen at all. The
  * foam is the same small sheet laid over itself at several sizes; how it takes
@@ -33,7 +36,7 @@
  */
 (() => {
 'use strict';
-const { clamp, lerp, smooth, mod, rng, orbit, project, cross, norm, dot, add, scale } = SFS.math;
+const { clamp, lerp, smooth, mod, rng, orbit, cross, norm, dot, add, scale } = SFS.math;
 
 /* ------------------------------------------------------- the hydrogen atom */
 
@@ -290,7 +293,7 @@ void main(){
   float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
   float stride = (1. - from) / float(uSteps), size = 3. * log(uLens.w), before = 0., tBefore = 0.;
   vec3 key = normalize(uUp * .75 - uRight * .55 - uFwd * .35), glint = normalize(key - dir), nBefore = vec3(0.);
-  vec3 light = vec3(0.); float clear = 1., fire = 0.;
+  vec3 light = vec3(0.); float clear = 1., fire = 0., steepBefore = 0.;
   for (int i = 0; i <= uSteps; i++) {
     float u = i == 0 ? from : min(from + (float(i) - grain) * stride, 1.), t = reach * u * (.4 + .6 * u * u), r = sqrt(b2 + t * t) + 1e-4;
     vec3 p = at + dir * t;
@@ -310,7 +313,8 @@ void main(){
     vec2 radial = vec2(dot(sr, sR) + dot(pR * gr + hr.x * d3R + hr.y * d4R - cR / 12., p), dot(sr, sI) + dot(pI * gr + hr.x * d3I + hr.y * d4I - cI / 12., p));
     float dense = dot(psi, psi), level = max(log(dense + 1e-20) + size, -12.);
     vec3 n = psi.x * (aR + 2. * bR + cR) + psi.y * (aI + 2. * bI + cI) + p * (dot(psi, radial) / r);
-    n *= -1. / max(length(n), 1e-12);         // outwards, from dense to thin
+    float steep = length(n); n *= -1. / max(steep, 1e-12);   // outwards, from dense to thin
+    steep *= 2. * uLens.w / (dense + 1e-20);  // near a node the membranes are too crowded to draw
 
     if (i > 0 && max(level, before) > -7.) {
       float mid = .5 * (level + before), dl = (t - tBefore) / uLens.w;
@@ -319,6 +323,7 @@ void main(){
       float span = abs(level - before), wide = max(span / GLASS, .02), fine = max(span / SILK, .12);
       float skin = (stairs((mid + .2) / GLASS + .5 + .5 * wide) - stairs((mid + .2) / GLASS + .5 - .5 * wide)) / wide;
       float thread = (stairs(mid / SILK + .5 * fine) - stairs(mid / SILK - .5 * fine)) / fine;
+      float crowd = max(steep, steepBefore), clean = 1. / (1. + crowd * crowd * .0016);
       float body = smoothstep(-6.5, 1., mid), smoke = exp(mix(1.1, .55, uSoft) * min(mid, 3.2) - .8);
       float cut = GLASS * floor((mid + .2) / GLASS + .5) - .2, where = clamp((cut - before) / (abs(level - before) < 1e-3 ? 1e-3 : level - before), 0., 1.);
       vec3 m = mix(nBefore, n, where); m /= max(length(m), 1e-3);
@@ -326,13 +331,13 @@ void main(){
       rim *= rim; lit *= lit;
       // The crest of the wave is brighter, and leans to ice-white.
       float crest = .5 + .5 * psi.x / sqrt(dense + 1e-20); crest *= crest * crest;
-      vec3 veil = mix(vec3(1., .085, .16), vec3(1., .64, .67), crest * rim) * (skin * (.10 + 3.4 * rim * (.2 + lit)) + thread * (.04 + 1.5 * rim) * body * (.2 + lit) * (.25 + crest));
+      vec3 veil = mix(vec3(1., .085, .16), vec3(1., .64, .67), crest * rim) * clean * (skin * (.08 + 3.8 * rim * (.06 + 1.15 * lit)) + thread * (.03 + 1.3 * rim) * body * (.1 + lit) * (.2 + crest));
       float glow = clear * dl * (.45 + 1.1 * crest);
-      light += (1. - .85 * uSoft) * glow * body * (veil + vec3(1., .44, .50) * skin * shine * 1.7);
-      fire += glow * smoke * (.5 + 1.6 * lit);
+      light += (1. - .85 * uSoft) * glow * body * (veil + vec3(1., .44, .50) * skin * clean * shine * 1.2);
+      fire += glow * smoke * (.35 + 1.9 * lit);
       clear *= exp(-(smoke * 1.1 + body * (skin * (.15 + 1.2 * rim) + .6 * thread * rim)) * dl);
     }
-    before = level; tBefore = t; nBefore = n;
+    before = level; tBefore = t; nBefore = n; steepBefore = steep;
   }
   // The smoke goes from deep rose through gold to a warm white as it thickens.
   vec3 heat = mix(vec3(.80, .020, .070), vec3(1., .10, .13), smoothstep(0., .5, fire));
@@ -343,7 +348,7 @@ void main(){
 /* The vacuum, laid over itself at several sizes that grow as you dive. Each
  * size fades in as fine ripples and out as broad ones, for ever. */
 const FOAM = `
-uniform sampler2D uSheet; uniform vec4 uLens; uniform float uDepth; uniform vec2 uSway;
+uniform sampler2D uSheet; uniform vec4 uLens; uniform float uDepth, uFine; uniform vec2 uSway;
 vec2 sheet(vec2 p){                          // cubic, so that no texels show
   p = p * ${SHEET}. - .5; vec2 i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
   vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w3 = f3 / 6., w2 = 1. - w0 - w1 - w3;
@@ -354,7 +359,8 @@ vec2 sheet(vec2 p){                          // cubic, so that no texels show
 void main(){
   vec2 p = (uv * 2. - 1.) * vec2(uLens.y, 1.) - vec2(0., uLens.z), sum = vec2(0.); float all = 0.;
   for (int i = 0; i < 4; i++) {
-    float e = float(i) - fract(uDepth), id = float(i) + floor(uDepth), w = sin(PI * (e + 1.) / 4.); w *= w;
+    float e = float(i) - fract(uDepth), id = float(i) + floor(uDepth), w = sin(PI * (e + 1.) / 4.);
+    w *= w * mix(exp(-1.8 * max(e, 0.)), 1., uFine);   // broad and quiet while it is only the background
     vec2 q = rot(id * 2.4) * (p * exp2(e) * .24 + uSway * (.05 + .03 * float(i))) + hash21(id + 40.);
     sum += w * sheet(q); all += w * w;
   }
@@ -365,10 +371,10 @@ void main(){
 const PICTURE = `
 uniform sampler2D uCloud, uFoam, uSwing; uniform vec2 uCloudPx; uniform vec4 uUsed;
 uniform vec4 uLens, uNeighbour; uniform vec3 uRight, uUp; uniform float uZoom, uHead, uDive, uFoamy, uCore, uPx, uSpeed, uNow;
-uniform vec4 uPhoton[4]; uniform vec4 uTint[4]; uniform int uPhotons; uniform float uAglow;
+uniform vec4 uPhoton[4]; uniform vec2 uTint[4]; uniform int uPhotons; uniform float uAglow;
 
 // A hint of the colour of the light: infrared, red, blue-green, ultraviolet.
-vec3 hue(float k){ return k < 1. ? mix(vec3(1., .34, .10), vec3(1., .10, .09), k) : k < 2. ? mix(vec3(1., .10, .09), vec3(.30, .78, 1.), k - 1.) : mix(vec3(.30, .78, 1.), vec3(.46, .70, 1.), k - 2.); }
+vec3 hue(float k){ return k < 1. ? mix(vec3(1., .34, .10), vec3(1., .10, .09), k) : k < 2. ? mix(vec3(1., .10, .09), vec3(.20, .66, 1.), k - 1.) : mix(vec3(.20, .66, 1.), vec3(.46, .70, 1.), k - 2.); }
 vec4 soft(vec2 p){                           // smooths the half-size cloud as it grows it
   vec2 h = uCloudPx * .75; p = clamp(p * uUsed.xy, uCloudPx, uUsed.xy - uCloudPx);
   return .25 * (texture(uCloud, p + vec2(h.x, h.y * .33)) + texture(uCloud, p + vec2(-h.x, -h.y * .33)) + texture(uCloud, p + vec2(-h.x * .33, h.y)) + texture(uCloud, p + vec2(h.x * .33, -h.y))); }
@@ -381,7 +387,7 @@ void main(){
   // The oxygen it is bound to, far out of focus.
   if (uNeighbour.w > 0.) {
     float d = length(p - uNeighbour.xy) / uNeighbour.z;
-    col += uNeighbour.w * (OXYGEN * (.17 * smoothstep(1.35, .35, d) + .20 * exp(-d * d * 2.2)) + vec3(.4, 1., .95) * .05 * exp(-dot(p - uNeighbour.xy * 1.12, p - uNeighbour.xy * 1.12) / (uNeighbour.z * uNeighbour.z) * 9.));
+    col += uNeighbour.w * (OXYGEN * (.10 * (1. - smoothstep(.3, 1.35, d)) + .25 * exp(-d * d * 2.4)) + vec3(.4, 1., .95) * .05 * exp(-dot(p - uNeighbour.xy * 1.12, p - uNeighbour.xy * 1.12) / (uNeighbour.z * uNeighbour.z) * 9.));
   }
 
   // The cloud, shaken apart by the foam on the way in.
@@ -431,7 +437,7 @@ layout(location=0) in vec4 aSpark; uniform mat4 uVP; uniform float uNow, uSize, 
 void main(){
   float age = uNow - aSpark.w, on = step(0., age) * step(age, 3.2);
   gl_Position = uVP * vec4(aSpark.xyz, 1.); gl_Position.y += uScale * gl_Position.w;
-  float flash = exp(-age * 9.), glow = exp(-age * 1.3) * smoothstep(3.2, 2.2, age);
+  float flash = exp(-age * 9.), glow = exp(-age * 1.3) * (1. - smoothstep(2.2, 3.2, age));
   tint = vec4(mix(vec3(1., .26, .30), vec3(1., .86, .74), flash * .8 + .2 * glow), 1.) * (1.5 * flash + .42 * glow) * uAmount * on;
   gl_PointSize = uSize * (1. + 1.2 * flash);
   if (on == 0.) gl_Position = vec4(9., 9., 9., 1.);
@@ -447,14 +453,15 @@ const BEAT = 2.1;                             // seconds that one swing should t
 
 /* Each chapter starts and ends in the ground state. pol is the polarisation:
  * u and v lie across the chapter's axis, a lies along it, + goes round it.
- * half stops half-way, in a mix of both levels; the next photon completes it. */
+ * half stops half-way, in a mix of both levels; the next photon completes it.
+ * lean is how far the chapter's axis leans towards the viewer, 0 to 1. */
 const CHAPTERS = [
-  [{ to: '2p', pol: 'u', half: true, hold: 5 }, { hold: 0.6 }, { to: '3d', pol: 'v', hold: 6 }, { to: '4f', pol: 'a', hold: 8 }, { to: '3d', hold: 5 }],
-  [{ to: '2p', pol: '+', hold: 5 }, { to: '3d', pol: '+', half: true, hold: 9 }, { hold: 3 }, { to: '4f', pol: 'a', hold: 8 }],
-  [{ to: '3p', pol: 'a', hold: 5 }, { to: '4d', pol: 'u', hold: 8 }, { to: '2p', hold: 3 }],
-  [{ to: '2p', pol: 'a', hold: 2 }, { to: '3d', pol: 'a', hold: 6 }, { to: '4f', pol: 'a', hold: 8 }],
-  [{ to: '4p', pol: 'a', hold: 7 }, { to: '2s', hold: 6 }, { to: '3p', pol: 'u', half: true, hold: 7 }, { hold: 1 }],
-  [{ to: '2p', pol: '+', hold: 1 }, { to: '3d', pol: '+', hold: 5 }, { to: '4f', pol: '+', hold: 8 }, { to: '3d', hold: 4 }],
+  [{ lean: 0.6, to: '2p', pol: 'u', half: true, hold: 5 }, { hold: 0.6 }, { to: '3d', pol: 'v', hold: 6 }, { to: '4f', pol: 'a', hold: 8 }, { to: '3d', hold: 5 }],
+  [{ lean: 0.88, to: '2p', pol: '+', hold: 5 }, { to: '3d', pol: '+', half: true, hold: 9 }, { hold: 3 }, { to: '4f', pol: 'a', hold: 8 }],
+  [{ lean: 0.35, to: '3p', pol: 'a', hold: 5 }, { to: '4d', pol: 'u', hold: 8 }, { to: '2p', hold: 3 }],
+  [{ lean: 0.5, to: '2p', pol: 'a', hold: 2 }, { to: '3d', pol: 'a', hold: 6 }, { to: '4f', pol: 'a', hold: 8 }],
+  [{ lean: 0.7, to: '4p', pol: 'a', hold: 7 }, { to: '2s', hold: 6 }, { to: '3p', pol: 'u', half: true, hold: 7 }, { hold: 1 }],
+  [{ lean: 0.93, to: '2p', pol: '+', hold: 1 }, { to: '3d', pol: '+', hold: 5 }, { to: '4f', pol: '+', hold: 8 }, { to: '3d', hold: 4 }],
 ];
 
 const colourOf = nm => nm > 780 ? 'infrared' : nm > 600 ? 'red' : nm > 400 ? 'blue-green' : 'ultraviolet';
@@ -462,6 +469,10 @@ const hueOf = nm => nm > 780 ? 0 : nm > 600 ? 1 : nm > 400 ? 2 : 3;
 const gapOf = (a, b) => Math.abs(a.E - b.E);
 const lightOf = (a, b) => HC / gapOf(a, b);
 const pitchOf = (a, b) => clamp(Math.log(gapOf(a, b) / 0.6) / Math.log(13 / 0.6));
+
+/* The atom sits a little high, to leave room for the words, and further off on
+ * a narrow screen. */
+const liftOf = aspect => aspect < 1 ? 0.16 : 0.05, roomOf = aspect => Math.max(1.1, 0.96 / aspect);
 
 SFS.scene({
   id: 'atom', order: 8,
@@ -491,15 +502,17 @@ SFS.scene({
     this.sparkMesh = G.mesh({ mode: 'points', attribs: { aSpark: { data: this.sparks, size: 4, dynamic: true } } });
     this.uniforms = { s: new Float32Array(8), p: new Float32Array(18), d: new Float32Array(36), f: new Float32Array(18), fx: new Float32Array(2) };
 
-    this.now = 0; this.head = 0; this.spent = 0; this.foamed = -1; this.nextSpark = 0; this.owed = 0;
+    this.now = 0; this.head = 0; this.spent = 0; this.quiver = 0; this.foamed = -1; this.nextSpark = 0; this.owed = 0;
     this.shell = SHELLS[0];                   // where the electron is, or was before the current jump
     this.pulse = null;                        // the jump under way
     this.photons = [];                        // light on its way in
-    this.clock = 0.2; this.frame = SHELLS[0].frame; this.shine_ = 0; this.aglow = 0;
-    this.chapter = 0; this.script = []; this.wait = 2.2; this.goal = 0; this.homing = false; this.taps = 0;
+    this.clock = 0.2; this.frame = SHELLS[0].frame; this.radiance = 0; this.aglow = 0;
+    this.shown = { lift: 0, size: 1 };        // where the picture put the atom, for the finger
+    this.chapter = 0; this.script = []; this.lean = 0.6; this.wait = 2.2; this.goal = 0; this.homing = false; this.taps = 0;
   },
 
-  cue() { this.chapter = 0; this.script = []; this.goal = 0; this.homing = true; this.wait = Math.min(this.wait, 1); },
+  /* Back to the ground state, then up through the first chapter. */
+  cue() { this.chapter = 0; this.script = []; this.goal = 0; this.homing = true; this.wait = Math.min(this.wait, 0.2); },
 
   /* ------------------------------------------------------ jumps and photons */
 
@@ -511,25 +524,27 @@ SFS.scene({
 
   /* Turn a letter from the script into a polarisation and a direction of travel. */
   aim(pol) {
-    const { right: u, up, back } = this.axes(), a = norm(add(scale(up, 0.80), scale(back, 0.60))), v = cross(a, u), none = [0, 0, 0];
+    const { right: u, up, back } = this.axes(), a = norm(add(scale(up, Math.sqrt(1 - this.lean ** 2)), scale(back, this.lean))), v = cross(a, u), none = [0, 0, 0];
     const k = this.rand() < 0.5 ? 1 : -1;
     if (pol === '+') return { e: [scale(u, 0.7071), scale(v, 0.7071)], k: scale(a, k) };
     return pol === 'u' ? { e: [u, none], k: scale(a, k) } : pol === 'v' ? { e: [v, none], k: scale(u, k) } : { e: [a, none], k: scale(u, k) };
   },
 
-  /* Send light in from a point on the screen (half-heights from the core). */
+  /* Send light in from a point on the screen (from the core, in
+   * half-heights at z = 0). */
   launch(from, plan) {
     const far = Math.hypot(from[0], from[1]), hi = plan.b.E > plan.a.E ? plan.b : plan.a, lo = hi === plan.b ? plan.a : plan.b;
     if (this.photons.length >= PHOTONS) this.photons.shift();
-    this.photons.push({ x: from[0], y: from[1], far, age: 0, plan, hue: hueOf(lightOf(lo, hi)) });
+    this.photons.push({ x: from[0], y: from[1], far, speed: Math.max(C_IN, far / 1.3), age: 0, plan, hue: hueOf(lightOf(lo, hi)) });
   },
 
-  /* Begin to move from shell a to shell b. */
+  /* Begin to move from shell a to shell b, or half-way there. */
   jump({ a, b, e, half }) {
-    const from = this.electron.copy(), to = lit(from, a, b, e), up = b.E > a.E;
-    // Light that goes round has a steady strength; light in a line comes and goes.
-    const round = Math.hypot(dot(e[0], e[0]) - dot(e[1], e[1]), 2 * dot(e[0], e[1])), peak = Math.sqrt((1 + round) / 2);
-    this.pulse = { a, b, from, to, swing: 1 / (REACH[a.i][b.i] * to.size * peak), up, angle: 0, stop: half ? Math.PI / 2 : Math.PI, held: false, fast: 1 };
+    const from = this.electron.copy(), up = b.E > a.E; let to = lit(from, a, b, e);
+    if (to.size < 0.12) { e = ownLight(from, a, b, this.rand); to = lit(from, a, b, e); }   // dark to this light: turn the light
+    // Light that goes round is steady; light in a line comes and goes, with a higher peak.
+    const line = Math.hypot(dot(e[0], e[0]) - dot(e[1], e[1]), 2 * dot(e[0], e[1])), peak = Math.sqrt((1 + line) / 2);
+    this.pulse = { a, b, from, to, up, angle: 0, stop: half ? Math.PI / 2 : Math.PI, held: false, fast: 1, swing: 1 / (REACH[a.i][b.i] * to.size * peak) };
     SFS.sound('chime', { v: up ? 0.35 : 0.5, x: 0, pitch: pitchOf(a, b) });
   },
 
@@ -547,12 +562,14 @@ SFS.scene({
     this.jump({ a, b, e: ownLight(this.electron.copy(), a, b, this.rand) });
   },
 
-  /* A photon from the finger, or from the button. p is in half-heights. */
+  /* A photon from the finger or from the button, from a point given like that. */
   shine(p) {
-    const { right, up, back } = this.axes(), far = Math.hypot(p[0], p[1]), a = this.busy() ? this.next : this.shell, none = [0, 0, 0];
+    // Where the electron will be once everything already on its way has arrived.
+    const queued = this.photons.filter(f => !f.used).pop(), a = queued ? queued.plan.b : this.pulse ? this.pulse.b : this.shell;
+    const { right, up, back } = this.axes(), far = Math.hypot(p[0], p[1]), none = [0, 0, 0];
     const k = far > 0.12 ? add(scale(right, -p[0] / far), scale(up, -p[1] / far)) : scale(back, -1), side = far > 0.12 ? norm(cross(back, k)) : right, other = cross(k, side);
     this.goal = 0; this.script = []; this.homing = false; this.wait = 9;
-    if (this.pulse && this.pulse.held) { this.launch(p, { a, b: this.pulse.b, finish: true }); return; }
+    if (this.pulse && this.pulse.held && !queued) { this.launch(p, { a: this.pulse.a, b: a, finish: true }); return; }
     // Straight up by one level and one step of l is best, then anything allowed.
     const ways = SHELLS.filter(b => linked(a, b) && b.E > a.E).sort((x, y) => (x.n - y.n) || (y.l - x.l)), down = SHELLS.filter(b => linked(a, b) && b.E < a.E).sort((x, y) => y.E - x.E);
     const list = ways.length ? ways : down, b = list[this.taps % 3 === 2 ? 1 % list.length : 0];
@@ -562,13 +579,9 @@ SFS.scene({
   },
 
   busy() { return this.pulse && !this.pulse.held; },
-  get next() { return this.pulse.b; },
 
   /* The slider: find the way with the fewest photons to a level. */
-  climb(level) {
-    this.goal = level === (this.pulse && !this.pulse.held ? this.next : this.shell).n && !this.pulse ? 0 : level;
-    this.script = []; this.homing = false; this.wait = Math.min(this.wait, 0.05);
-  },
+  climb(level) { this.goal = level; this.script = []; this.homing = false; this.wait = Math.min(this.wait, 0.05); },
   towards(a, level) {
     let ring = SHELLS.filter(b => linked(a, b)).sort((x, y) => y.l - x.l).map(b => ({ b, first: b }));
     for (let hops = 0; hops < 4; hops++) {
@@ -587,20 +600,21 @@ SFS.scene({
     };
     if (this.pulse) {                         // resting in a mix: relax back, or finish
       if (away) { this.pulse.back = true; this.pulse.held = false; return; }
-      this.pulse.finish = true; const s = this.rand() * 6.28;
+      const s = this.rand() * 2 * Math.PI;
       this.launch([1.5 * Math.cos(s), 1.5 * Math.sin(s)], { a, b: this.pulse.b, finish: true });
       this.wait = this.goal ? 0.2 : (this.script.shift() || { hold: 2 }).hold;
       return;
     }
     if (away || this.goal) {
       const level = away ? 1 : this.goal;
-      if (a.n === level) { this.wait = this.goal ? 12 : 1.6; this.goal = 0; if (z >= -0.3) this.homing = false; return; }
+      if (a.n === level) { this.wait = this.goal ? 12 : z < -0.3 ? 3 : 1.2; this.goal = 0; if (z >= -0.3) this.homing = false; return; }
       const b = this.towards(a, level); this.wait = 0.15;
       if (b.E < a.E) this.fall(b); else absorb(b, a.l === 0 ? 'a' : 'u');
       return;
     }
     if (!this.script.length && a.n === 1) this.script = CHAPTERS[this.chapter++ % CHAPTERS.length].slice();
-    const act = this.script.shift() || { hold: a.n === 2 ? 1.5 : 3 }, b = act.to ? shellNamed(act.to) : this.fallFrom(a);
+    const act = this.script.shift() || { hold: a.n === 2 ? 1.5 : 3 }; if (act.lean) this.lean = act.lean;
+    const b = act.to ? shellNamed(act.to) : this.fallFrom(a);
     this.wait = act.hold;
     if (!b || !linked(a, b)) { this.wait = 0.5; absorb(shellNamed('3p'), 'u'); }   // 2s has to go up to come down
     else if (b.E < a.E) this.fall(b);
@@ -615,7 +629,7 @@ SFS.scene({
     // Gear the clock to the swing under way, or to the wave of a state at rest.
     const pace = 2 * Math.PI / (p ? BEAT * gapOf(p.a, p.b) : 2.2 * BEAT * -this.shell.E);
     this.clock *= Math.exp(Math.log(pace / this.clock) * (1 - Math.exp(-h * 2.5)));
-    const spin = (s) => { for (const w of SHELLS) { const f = -w.E * this.clock * h, c = Math.cos(f), d = Math.sin(f); for (let i = w.at; i < w.at + w.size; i++) { const x = s.re[i]; s.re[i] = x * c - s.im[i] * d; s.im[i] = x * d + s.im[i] * c; } } };
+    const spin = s => { for (const w of SHELLS) { const f = -w.E * this.clock * h, c = Math.cos(f), d = Math.sin(f); for (let i = w.at; i < w.at + w.size; i++) { const x = s.re[i]; s.re[i] = x * c - s.im[i] * d; s.im[i] = x * d + s.im[i] * c; } } };
     spin(q);
     if (p) {
       spin(p.from); spin(p.to);
@@ -632,11 +646,11 @@ SFS.scene({
     }
     q.count();
     // Remember how the charge was swinging, for the light that is on its way out.
-    const strong = !p ? 0 : p.held ? 0.85 : p.up && !p.back ? 0.35 : 1;
-    this.shine_ += (strong - this.shine_) * (1 - Math.exp(-h * 5));
-    const d = q.dipole(), k = p ? this.shine_ * p.swing : 0;
+    const strong = !p ? 0 : p.held ? 0.62 : p.up && !p.back ? 0.35 : 1;
+    this.radiance += (strong - this.radiance) * (1 - Math.exp(-h * 5));
+    const d = q.dipole(), k = p ? this.radiance * p.swing : 0;
     this.head = (this.head + 1) % SWINGS;
-    this.aglow = this.shine_ > 0.004 ? SWINGS / RATE : Math.max(0, this.aglow - h);
+    this.aglow = this.radiance > 0.004 ? SWINGS / RATE : Math.max(0, this.aglow - h);
     this.swings.set([d[0] * k, d[1] * k, d[2] * k, p ? hueOf(lightOf(p.a, p.b)) : this.swings[mod(this.head - 1, SWINGS) * 4 + 3]], this.head * 4);
   },
 
@@ -644,17 +658,18 @@ SFS.scene({
     const pace = calm ? 0.5 : 1;
     this.now += dt; this.spent += dt;
     for (const f of this.photons) f.age += dt;
-    const first = this.photons[0];
-    if (first && !first.used && C_IN * first.age > first.far - 0.12) {
+    if (this.busy() && (this.homing || z < -0.3)) this.pulse.fast = Math.max(this.pulse.fast, 2);
+    const first = this.photons.find(f => !f.used);
+    if (first && first.speed * first.age > first.far - 0.12) {
       // It has arrived. If the atom is busy, hurry that up first.
       if (this.busy()) this.pulse.fast = 5;
       else {
-        first.used = true;
+        first.used = true;                    // if its colour no longer fits, it just passes through
         if (first.plan.finish) { if (this.pulse) { this.pulse.stop = Math.PI; this.pulse.held = false; } }
         else if (first.plan.a === this.shell && !this.pulse) this.jump(first.plan);
       }
     }
-    this.photons = this.photons.filter(f => !(f.used && C_IN * f.age > f.far + 1.2));
+    this.photons = this.photons.filter(f => !(f.used && f.speed * f.age > f.far + 1.2));
     if (!this.busy() && !this.photons.some(f => !f.used)) { this.wait -= dt; if (this.wait <= 0) this.decide(z); }
     while (this.spent > 1 / RATE) { this.spent -= 1 / RATE; this.tick(pace / RATE); }
 
@@ -670,10 +685,11 @@ SFS.scene({
       this.sparks.set([spot[0], spot[1], spot[2], this.now - this.rand() * dt], this.nextSpark * 4);
       this.nextSpark = (this.nextSpark + 1) % SPARKS;
     }
-    if (this.now > 600) { this.now -= 600; for (let i = 0; i < SPARKS; i++) this.sparks[i * 4 + 3] -= 600; }
+    // Keep the clock small enough for the graphics card, at a moment when nothing depends on it.
+    if (this.now > 900 && !this.aglow) { this.now -= 900; for (let i = 0; i < SPARKS; i++) this.sparks[i * 4 + 3] -= 900; }
 
-    const level = this.goal || (this.pulse ? this.pulse.b : this.shell).n;
-    this.controls[0].value = level;
+    this.quiver += dt * (calm ? 0.1 : 0.22);
+    this.controls[0].value = this.goal || (this.pulse ? this.pulse.b : this.shell).n;
   },
 
   /* ------------------------------------------------------------ the picture */
@@ -710,9 +726,11 @@ SFS.scene({
   render(view) {
     const G = SFS.gl, { z, zoom, aspect, q } = view, far = Math.abs(z);
     // Leave room for the words, except while travelling: then the core has to be in the middle.
-    const lift = (aspect < 1 ? 0.16 : 0.05) * (1 - smooth(0.02, 0.32, far)), room = Math.max(1, 0.92 / aspect), tan = 0.42;
+    const lift = liftOf(aspect) * (1 - smooth(0.02, 0.32, far)), room = roomOf(aspect), tan = 0.42;
     const cam = orbit({ yaw: view.yaw, pitch: view.pitch, dist: this.frame * room / tan / zoom, aspect, fov: 2 * Math.atan(tan) });
     const lens = [tan, aspect, lift, this.frame], dive = smooth(0.08, 0.5, z), foamy = smooth(0.28, 0.56, z);
+
+    this.shown = { lift, size: zoom / room };
 
     // The cloud and the foam are drawn at about half size, but nearer to full
     // size when the atom is small. They use a corner of a full-size target.
@@ -720,30 +738,30 @@ SFS.scene({
       if (this.cloud) { this.cloud.dispose(); this.foam.dispose(); }
       this.cloud = G.target(view.w, view.h); this.foam = G.target(view.w, view.h, { fmt: 'rg16f' });
     }
-    const size = lerp([0.36, 0.5, 0.6][q], 1, smooth(-0.1, -0.4, z)), w = Math.ceil(view.w * size), h = Math.ceil(view.h * size);
-    const thin = lerp(0.25, [0.36, 0.5, 0.6][q], smooth(0, 0.12, z)), fw = Math.ceil(view.w * thin), fh = Math.ceil(view.h * thin);
+    const size = lerp([0.32, 0.48, 0.58][q] * (1 - 0.15 * smooth(0.02, 0.3, z)), 1, smooth(-0.1, -0.4, z)), w = Math.ceil(view.w * size), h = Math.ceil(view.h * size);
+    const thin = lerp(0.25, [0.3, 0.42, 0.5][q], smooth(0, 0.12, z)), fw = Math.ceil(view.w * thin), fh = Math.ceil(view.h * thin);
 
-    if (this.foamed !== this.now && (z > 0 || this.now - this.foamed > 0.06 || this.now < this.foamed)) { this.foamed = this.now; this.sheet.update(this.vacuum.at(this.now * (view.calm ? 0.1 : 0.22))); }
+    if (this.quiver - this.foamed > (z > 0 ? 0 : 0.015)) { this.foamed = this.quiver; this.sheet.update(this.vacuum.at(this.quiver)); }
     this.swing.update(this.swings);
     this.sparkMesh.update('aSpark', this.sparks);
 
-    G.pass(this.pFoam, { fb: this.foam.fb, w: fw, h: fh }, { uSheet: this.sheet, uLens: lens, uDepth: Math.log2(zoom) + 6, uSway: [view.yaw, -view.pitch] });
+    G.pass(this.pFoam, { fb: this.foam.fb, w: fw, h: fh }, { uSheet: this.sheet, uLens: lens, uDepth: Math.log2(zoom) + 6, uFine: smooth(0, 0.12, z), uSway: [view.yaw, -view.pitch] });
     const U = this.shapes();
     G.pass(this.pCloud, { fb: this.cloud.fb, w, h }, {
       uEye: cam.eye, uRight: cam.right, uUp: cam.up, uFwd: cam.fwd, uLens: lens, uBound: this.edge(),
-      uS: U.s, uP: U.p, uD: U.d, uF: U.f, uFx: U.fx, uSteps: foamy >= 1 ? 0 : [24, 40, 64][q], uSoft: smooth(-0.2, -0.5, z),
+      uS: U.s, uP: U.p, uD: U.d, uF: U.f, uFx: U.fx, uSteps: foamy >= 1 ? 0 : [22, 36, 56][q], uSoft: smooth(-0.05, -0.45, z),
     });
 
-    const light = new Float32Array(16), tint = new Float32Array(16);
+    const light = new Float32Array(16), tint = new Float32Array(8);
     this.photons.forEach((f, i) => {
-      const front = C_IN * f.age, on = smooth(0, 0.06, f.age) * smooth(f.far + 0.5, f.far - 0.05, front - 0.16);
-      light.set([f.x, f.y, front, on], i * 4); tint.set([f.hue, 0.16 - 0.025 * f.hue], i * 4);
+      const front = f.speed * f.age, on = smooth(0, 0.06, f.age) * smooth(f.far + 0.5, f.far - 0.05, front - 0.16);
+      light.set([f.x, f.y, front, on], i * 4); tint.set([f.hue, 0.16 - 0.025 * f.hue], i * 2);
     });
     // The molecule that we came from: straight above, on its way out of the frame.
     const leave = smooth(-0.62, -0.2, z), up = 2.25 * zoom * (1 + 0.9 * leave);
     G.pass(this.pPicture, view.target, {
-      uCloud: this.cloud, uCloudPx: [1 / view.w, 1 / view.h], uUsed: [w / view.w, h / view.h, fw / view.w, fh / view.h], uFoam: this.foam, uSwing: this.swing, uHead: (this.head + 0.5 + this.spent * RATE) / SWINGS, uSpeed: C_OUT, uNow: mod(this.now, 600),
-      uLens: lens, uNeighbour: [-0.35 * zoom * (1 + 3 * leave), up, 2.4 * zoom, 1 - smooth(-0.4, -0.2, z)], uRight: cam.right, uUp: cam.up, uZoom: zoom,
+      uCloud: this.cloud, uCloudPx: [1 / view.w, 1 / view.h], uUsed: [w / view.w, h / view.h, fw / view.w, fh / view.h], uFoam: this.foam, uSwing: this.swing, uHead: (this.head + 0.5 + this.spent * RATE) / SWINGS, uSpeed: C_OUT, uNow: this.now,
+      uLens: lens, uNeighbour: [-0.35 * zoom * (1 + 3 * leave), up, 2.4 * zoom, 1 - smooth(-0.4, -0.2, z)], uRight: cam.right, uUp: cam.up, uZoom: this.shown.size,
       uDive: dive, uFoamy: foamy, uCore: (1 - smooth(0.25, 0.5, z)) * smooth(-0.75, -0.3, z), uPx: 3.2 / view.h, uPhoton: light, uTint: tint, uPhotons: this.photons.length, uAglow: this.aglow,
     });
     const amount = (1 - 0.75 * foamy) * smooth(-0.45, -0.1, z);
@@ -754,13 +772,13 @@ SFS.scene({
 
   pointer(e) {
     if (e.type !== 'tap') return false;
-    const lift = e.aspect < 1 ? 0.16 : 0.05;
-    this.shine([e.x * e.aspect, e.y - lift]);
+    const { lift, size } = this.shown;
+    this.shine([e.x * e.aspect / size, (e.y - lift) / size]);
     return true;
   },
 
   labels(view) {
-    const a = 1 - smooth(0.1, 0.25, Math.abs(view.z)), lift = (view.aspect < 1 ? 0.16 : 0.05) * (1 - smooth(0.02, 0.32, Math.abs(view.z)));
+    const a = 1 - smooth(0.1, 0.25, Math.abs(view.z)), lift = liftOf(view.aspect) * (1 - smooth(0.02, 0.32, Math.abs(view.z)));
     return a > 0 ? [{ x: 0.012 / view.aspect, y: lift, text: 'the core, one proton', a: a * 0.85 }] : [];
   },
 
