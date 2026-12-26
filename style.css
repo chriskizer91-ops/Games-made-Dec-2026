@@ -83,11 +83,11 @@ body.titling :is(#size, #tools, #rail, #story, #panel) { opacity: 0; visibility:
 /* What you can do here */
 #panel { right: max(28px, env(safe-area-inset-right, 0px)); bottom: max(28px, env(safe-area-inset-bottom, 0px)); width: min(280px, 32vw); display: grid; gap: 14px; }
 #hint { color: var(--ice); font-size: 16px; }
-#controls { display: grid; gap: 14px; }
-.ctl { display: grid; gap: 4px; font-size: 15px; }
+#controls { display: flex; flex-wrap: wrap; gap: 14px 10px; }
+.ctl { flex: 1 0 100%; display: grid; gap: 4px; font-size: 15px; }
 .ctl span { display: flex; justify-content: space-between; gap: 12px; text-shadow: var(--shade); }
 .ctl output { color: var(--soft); font-variant-numeric: tabular-nums; }
-#controls > button { justify-self: start; }
+#controls > button { padding: 0 16px; }
 input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 32px; margin: 0; background: none; cursor: pointer; touch-action: none; }
 input[type=range]::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--ice) var(--at, 50%), var(--faint) var(--at, 50%)); border-radius: 1px; }
 input[type=range]::-moz-range-track { height: 2px; background: linear-gradient(90deg, var(--ice) var(--at, 50%), var(--faint) var(--at, 50%)); border-radius: 1px; }
@@ -131,6 +131,8 @@ body.rewinding :is(#story, #panel, #labels, #fact) { opacity: 0; visibility: hid
 /* A little shade behind the words, so that they read over a bright picture. */
 body::after { content: ""; position: fixed; inset: auto 0 0 0; height: 46vh; pointer-events: none; z-index: 0; background: linear-gradient(to top, rgba(5, 7, 13, .72), rgba(5, 7, 13, .3) 45%, transparent); transition: opacity .8s; }
 body:is(.titling, .quiet, .rewinding)::after { opacity: 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 132px; pointer-events: none; z-index: 0; background: linear-gradient(to bottom, rgba(5, 7, 13, .62), rgba(5, 7, 13, .3) 55%, transparent); transition: opacity .8s; }
+body:is(.titling, .quiet)::before { opacity: 0; }
 
 @media (max-height: 620px) and (min-width: 721px) {
   #rail button { font-size: 14px; height: 26px; }
@@ -144,7 +146,8 @@ body:is(.titling, .quiet, .rewinding)::after { opacity: 0; }
   #title { left: 0; right: 0; top: 0; bottom: 0; transform: none; width: auto; padding: max(9vh, 40px) 24px max(6vh, 28px); display: flex; flex-direction: column; gap: 12px; text-align: center; align-items: center; }
   #title h1 { font-size: clamp(38px, 11.5vw, 52px); }
   #title p { font-size: 18px; }
-  #title .row { margin-top: auto; flex-direction: row; justify-content: center; }
+  #title h1 + p { margin-top: auto; margin-bottom: 10px; }                /* the snowflake goes between */
+  #title .row { flex-direction: row; justify-content: center; }
   #size { top: 14px; max-width: calc(100vw - 236px); }
   #across { font-size: 18px; } #fact { font-size: 14px; line-height: 1.3; }
   #tools { right: 12px; top: 12px; gap: 6px; }
@@ -163,6 +166,8 @@ body:is(.titling, .quiet, .rewinding)::after { opacity: 0; }
   /* Lift the picture so that its middle is above the words. */
   canvas#c { height: 86%; }
   body.quiet canvas#c { height: 100%; }
+  body::before { height: 150px; background: linear-gradient(to bottom, rgba(5, 7, 13, .8), rgba(5, 7, 13, .5) 60%, transparent); }
+  #fact { color: #c6d5da; }
   body::after { height: 52vh; background: linear-gradient(to top, var(--night) 14vh, rgba(5, 7, 13, .62) 26vh, transparent); }
   body:is(.titling, .rewinding)::after { opacity: 1; height: 26vh; background: linear-gradient(to top, var(--night) 14vh, transparent); }
   #finish { flex-direction: column; text-align: center; gap: 8px; bottom: 24px; }

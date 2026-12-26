@@ -191,7 +191,7 @@ function inUnits(text) {
   if (units !== 'us' || !text) return text;
   const num = s => parseFloat(s.replace(/,/g, '').replace('\u2212', '-'));
   return text
-    .replace(/([-\u2212]?[\d.,]*\d)\s?°C/g, (_, a) => Math.round(num(a) * 9 / 5 + 32) + ' °F')
+    .replace(/([-\u2212]?[\d.,]*\d)\s?°C/g, (_, a) => String(Math.round(num(a) * 9 / 5 + 32)).replace('-', '\u2212') + ' °F')
     .replace(/([\d.,]*\d)( (?:thousand|million|billion))? km\b/g, (_, a, b) => tidy(num(a) * 0.6214) + (b || '') + ' miles')
     .replace(/([\d.,]*\d) cm\b/g, (_, a) => { const n = num(a) * 0.3937; return tidy(n) + (Math.abs(n - 1) < 0.05 ? ' inch' : ' inches'); });
 }
@@ -266,9 +266,11 @@ function buildControls(i) {
       for (const m of c.marks || []) { const t = el('em', { textContent: m.text }); t.style.left = (m.x - c.x.min) / (c.x.max - c.x.min) * 100 + '%'; t.style.top = (1 - (m.y - c.y.min) / (c.y.max - c.y.min)) * 100 + '%'; pad.append(t); }
       pad.setAttribute('role', 'application'); pad.setAttribute('aria-label', `${c.label}. Arrow keys: ${c.x.label} and ${c.y.label}`);
       const left = el('span', { textContent: c.x.ends ? c.x.ends[0] : 'colder' }), right = el('span', { textContent: c.x.ends ? c.x.ends[1] : 'warmer' });
-      const draw = () => { dot.style.left = (c.value[0] - c.x.min) / (c.x.max - c.x.min) * 100 + '%'; dot.style.top = (1 - (c.value[1] - c.y.min) / (c.y.max - c.y.min)) * 100 + '%'; };
+      // The dot stays 14 px inside the frame, so that it is whole at the ends too.
+      const rim = 14, along = t => `calc(${rim}px + ${t.toFixed(4)} * (100% - ${rim * 2}px))`;
+      const draw = () => { dot.style.left = along((c.value[0] - c.x.min) / (c.x.max - c.x.min)); dot.style.top = along(1 - (c.value[1] - c.y.min) / (c.y.max - c.y.min)); };
       const set = (x, y) => { c.value = [M.clamp(x, c.x.min, c.x.max), M.clamp(y, c.y.min, c.y.max)]; c.on(c.value); draw(); touchPause(); };
-      const aim = e => { const r = pad.getBoundingClientRect(); set(M.lerp(c.x.min, c.x.max, (e.clientX - r.left) / r.width), M.lerp(c.y.max, c.y.min, (e.clientY - r.top) / r.height)); };
+      const aim = e => { const r = pad.getBoundingClientRect(); set(M.lerp(c.x.min, c.x.max, (e.clientX - r.left - rim) / (r.width - rim * 2)), M.lerp(c.y.max, c.y.min, (e.clientY - r.top - rim) / (r.height - rim * 2))); };
       pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); aim(e); }; pad.onpointermove = e => { if (pad.hasPointerCapture(e.pointerId)) aim(e); };
       pad.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (d) { e.preventDefault(); set(c.value[0] + d[0] * (c.x.max - c.x.min) / 30, c.value[1] + d[1] * (c.y.max - c.y.min) / 30); } };
       draw(); live.push(draw);
@@ -379,6 +381,7 @@ function frame(now) {
 async function prepare() {
   const order = [6, 5, 4, 3, 2, 1, 0, 7, 8], tiny = E.G.target(64, 40, { depth: true }), start = [$('start'), $('startquiet')];
   start.forEach(b => { b.disabled = true; });
+  scene(FLAKE).seed = newSeed();                            // nobody gets the same first snowflake
   requestAnimationFrame(frame);
   for (let n = 0; n < order.length; n++) {
     const s = scene(order[n]);
@@ -386,7 +389,7 @@ async function prepare() {
     await E.warm(s);
     if (s.state === 'ready' && order[n] !== FLAKE) {
       await SFS.breathe();
-      try { s.render({ z: 0, zoom: 1, w: tiny.w, h: tiny.h, aspect: 1.6, target: tiny, time: 0, yaw: s.orbit.yaw, pitch: s.orbit.pitch, q: E.q, calm: true, px: 0.05 }); } catch (err) { console.warn(s.id, err); }
+      try { s.step(1 / 60, { time: 0, z: 0, q: E.q, calm: E.calm }); s.render({ z: 0, zoom: 1, w: tiny.w, h: tiny.h, aspect: 1.6, target: tiny, time: 0, yaw: s.orbit.yaw, pitch: s.orbit.pitch, q: E.q, calm: true, px: 0.05 }); } catch (err) { console.warn(s.id, err); }
     }
     pace.rest = 900; pace.sum = pace.n = 0;
     if (order[n] === 0) start.forEach(b => { b.disabled = false; });   // enough for the way out

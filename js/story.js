@@ -60,7 +60,7 @@ SFS.story = [
   {
     id: 'atom', name: 'Hydrogen atom', metres: 3e-10, stay: 28,
     title: 'Find the oldest part',
-    text: 'One hydrogen atom. Its core is 13.8 billion years old. The cloud is everywhere its one electron might be. The web of galaxies grew from ripples smaller than this, so if you keep going down, you come out at the top.',
+    text: 'One hydrogen atom. Its core is 13.8 billion years old. The cloud is everywhere its one electron might be. As far as we can tell, the web of galaxies grew from ripples smaller than this. So if you keep going down, you come out at the top.',
     tap: 'Tap to send in some light',
     has: { hydrogen: true },
   },
